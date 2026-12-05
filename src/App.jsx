@@ -204,7 +204,16 @@ function AppContent() {
 
     const applySession = (session, eventName) => {
       if (!mounted) return;
-      if (eventName === 'PASSWORD_RECOVERY') {
+      const isRecoveryUrl =
+        window.location.hash.includes('type=recovery') ||
+        window.location.search.includes('type=recovery');
+
+      if (eventName === 'PASSWORD_RECOVERY' || (isRecoveryUrl && session?.user)) {
+        if (session?.user) {
+          const profile = mapSupabaseUserToProfile(session.user);
+          persistUserProfile(profile);
+          setActiveUser(profile);
+        }
         setScreen('reset-password');
         setAuthChecking(false);
         return;
@@ -419,12 +428,18 @@ function AppContent() {
                 theme={theme}
                 onToggleTheme={toggleTheme}
                 onComplete={() => {
+                  window.history.replaceState(
+                    null,
+                    '',
+                    window.location.pathname
+                  );
                   if (activeUser) {
                     setScreen('dashboard');
                   } else {
                     setScreen('login');
                   }
                 }}
+                onCancel={handleLogout}
               />
             )}
 

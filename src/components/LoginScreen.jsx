@@ -174,7 +174,9 @@ export default function LoginScreen({
             SA EXPENCE TRACKER
           </h1>
           <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">
-            {forgotMode ? 'Reset Password' : 'Welcome Back'}
+            {forgotMode
+              ? 'Enter your email to receive a reset link'
+              : 'Welcome Back'}
           </p>
         </div>
 
