@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { Eye, EyeOff, Loader2, Lock, Mail, RefreshCw } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Lock,
+  Mail,
+  RefreshCw,
+} from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import ThemeToggle from './ThemeToggle';
 import WalletBadge from './WalletBadge';
@@ -9,6 +17,9 @@ export default function LoginScreen({
   onToggleTheme,
   onSwitchToSignUp,
   onSuccess,
+  onRecoveryVerifyStart,
+  onRecoveryVerifyFail,
+  onRecoveryVerified,
   initialEmail = '',
   initialRemember = false,
 }) {
@@ -24,10 +35,12 @@ export default function LoginScreen({
   const [unconfirmedEmail, setUnconfirmedEmail] = useState('');
   const [resendingLink, setResendingLink] = useState(false);
 
-  // Forgot password inline mode
-  const [forgotMode, setForgotMode] = useState(false);
+  // Forgot password inline flow: null | 'request' | 'verify'
+  const [forgotStep, setForgotStep] = useState(null);
   const [resetEmail, setResetEmail] = useState(initialEmail);
+  const [otpCode, setOtpCode] = useState('');
   const [sendingReset, setSendingReset] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -115,48 +128,111 @@ export default function LoginScreen({
     setError('');
     setInfoMessage('');
     setUnconfirmedEmail('');
+    setOtpCode('');
     setResetEmail(email.trim() || initialEmail || '');
-    setForgotMode(true);
+    setForgotStep('request');
   };
 
-  const handleSendPasswordReset = async (e) => {
+  const handleSendResetCode = async (e) => {
     e.preventDefault();
     setError('');
     setInfoMessage('');
 
     const target = resetEmail.trim();
     if (!target || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
-      setError('Please enter a valid email address to reset your password.');
+      setError('Please enter a valid email address.');
       return;
     }
 
     if (!isSupabaseConfigured || !supabase) {
-      setInfoMessage(
-        'Password recovery requires Supabase configuration in .env.'
-      );
+      setError('Password recovery requires Supabase configuration in .env.');
       return;
     }
 
     setSendingReset(true);
+    const { error: resetErr } = await supabase.auth.resetPasswordForEmail(target);
+    setSendingReset(false);
+
+    if (resetErr) {
+      setError(resetErr.message || 'Could not send reset code.');
+      return;
+    }
+
+    setResetEmail(target);
+    setOtpCode('');
+    setForgotStep('verify');
+    setInfoMessage(`A 6-digit verification code was sent to ${target}.`);
+  };
+
+  const handleResendOtpCode = async () => {
+    if (!supabase || !resetEmail.trim()) return;
+    setError('');
+    setInfoMessage('');
+    setSendingReset(true);
+
     const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
-      target,
-      {
-        redirectTo: window.location.origin,
-      }
+      resetEmail.trim()
     );
     setSendingReset(false);
 
     if (resetErr) {
-      setError(resetErr.message || 'Could not send password reset email.');
+      setError(resetErr.message || 'Could not resend verification code.');
       return;
     }
 
-    setForgotMode(false);
-    setEmail(target);
-    setInfoMessage(
-      `Password reset link sent to ${target}. Check your inbox to continue.`
-    );
+    setInfoMessage(`New 6-digit code sent to ${resetEmail.trim()}.`);
   };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    setError('');
+    setInfoMessage('');
+
+    const token = otpCode.trim();
+    if (!/^\d{6}$/.test(token)) {
+      setError('Please enter the 6-digit numeric code from your email.');
+      return;
+    }
+
+    if (!isSupabaseConfigured || !supabase) {
+      setError('Password recovery requires Supabase configuration in .env.');
+      return;
+    }
+
+    onRecoveryVerifyStart?.();
+    setVerifyingOtp(true);
+    const { data, error: otpErr } = await supabase.auth.verifyOtp({
+      email: resetEmail.trim(),
+      token,
+      type: 'recovery',
+    });
+    setVerifyingOtp(false);
+
+    if (otpErr) {
+      onRecoveryVerifyFail?.();
+      setError(
+        otpErr.message || 'Invalid or expired code. Please check and try again.'
+      );
+      return;
+    }
+
+    onRecoveryVerified?.(data?.session || null);
+  };
+
+  const handleExitForgot = () => {
+    onRecoveryVerifyFail?.();
+    setForgotStep(null);
+    setOtpCode('');
+    setError('');
+    setInfoMessage('');
+  };
+
+  const subtitle =
+    forgotStep === 'request'
+      ? 'Reset Password'
+      : forgotStep === 'verify'
+        ? 'Verify 6-Digit Code'
+        : 'Welcome Back';
 
   return (
     <div className="animate-screen-enter flex flex-1 flex-col">
@@ -174,9 +250,7 @@ export default function LoginScreen({
             SA EXPENCE TRACKER
           </h1>
           <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">
-            {forgotMode
-              ? 'Enter your email to receive a reset link'
-              : 'Welcome Back'}
+            {subtitle}
           </p>
         </div>
 
@@ -217,8 +291,8 @@ export default function LoginScreen({
           </div>
         )}
 
-        {forgotMode ? (
-          <form onSubmit={handleSendPasswordReset} noValidate className="space-y-4">
+        {forgotStep === 'request' && (
+          <form onSubmit={handleSendResetCode} noValidate className="space-y-4">
             <div>
               <label
                 htmlFor="reset-email"
@@ -253,23 +327,94 @@ export default function LoginScreen({
               {sendingReset && (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               )}
-              <span>
-                {sendingReset ? 'Sending Reset Link...' : 'Send Reset Link'}
-              </span>
+              <span>{sendingReset ? 'Sending Code...' : 'Send Reset Code'}</span>
             </button>
 
             <button
               type="button"
-              onClick={() => {
-                setForgotMode(false);
-                setError('');
-              }}
+              onClick={handleExitForgot}
               className="flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Back to Login
             </button>
           </form>
-        ) : (
+        )}
+
+        {forgotStep === 'verify' && (
+          <form onSubmit={handleVerifyOtp} noValidate className="space-y-4">
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-center text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300">
+              Enter the 6-digit code sent to{' '}
+              <span className="font-semibold text-slate-900 dark:text-white">
+                {resetEmail}
+              </span>
+            </div>
+
+            <div>
+              <label
+                htmlFor="otp-code"
+                className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300"
+              >
+                6-Digit Verification Code
+              </label>
+              <div className="relative">
+                <KeyRound
+                  className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+                  aria-hidden="true"
+                />
+                <input
+                  id="otp-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  placeholder="000000"
+                  value={otpCode}
+                  onChange={(e) =>
+                    setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                  required
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50/70 pr-4 pl-11 text-center font-mono text-xl font-bold tracking-[0.35em] text-slate-900 placeholder-slate-300 transition focus:border-[#059669] focus:bg-white focus:ring-2 focus:ring-[#059669]/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-600 dark:focus:border-emerald-500 dark:focus:bg-slate-800"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={verifyingOtp}
+              className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#059669] px-5 text-base font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {verifyingOtp && (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              )}
+              <span>{verifyingOtp ? 'Verifying...' : 'Verify Code'}</span>
+            </button>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={sendingReset || verifyingOtp}
+                onClick={handleResendOtpCode}
+                className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 text-xs font-semibold text-[#059669] transition hover:bg-emerald-100 disabled:opacity-60 dark:border-emerald-800/70 dark:bg-emerald-950/50 dark:text-emerald-400"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${sendingReset ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>{sendingReset ? 'Sending...' : 'Resend Code'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExitForgot}
+                className="flex h-11 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                Back to Login
+              </button>
+            </div>
+          </form>
+        )}
+
+        {forgotStep === null && (
           <>
             {/* Login Form */}
             <form onSubmit={handleSubmit} noValidate className="space-y-4">

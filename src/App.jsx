@@ -1,4 +1,4 @@
-import { Component, useEffect, useState } from 'react';
+import { Component, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import DashboardScreen from './components/DashboardScreen';
 import LoginScreen from './components/LoginScreen';
@@ -178,6 +178,7 @@ function AppContent() {
   );
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState('');
   const [rememberedEmail, setRememberedEmail] = useState(readRememberedEmail);
+  const recoveryFlowActiveRef = useRef(false);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -208,7 +209,11 @@ function AppContent() {
         window.location.hash.includes('type=recovery') ||
         window.location.search.includes('type=recovery');
 
-      if (eventName === 'PASSWORD_RECOVERY' || (isRecoveryUrl && session?.user)) {
+      if (
+        eventName === 'PASSWORD_RECOVERY' ||
+        recoveryFlowActiveRef.current ||
+        (isRecoveryUrl && session?.user)
+      ) {
         if (session?.user) {
           const profile = mapSupabaseUserToProfile(session.user);
           persistUserProfile(profile);
@@ -399,6 +404,21 @@ function AppContent() {
                 onToggleTheme={toggleTheme}
                 onSwitchToSignUp={() => setScreen('signup')}
                 onSuccess={handleLoginSuccess}
+                onRecoveryVerifyStart={() => {
+                  recoveryFlowActiveRef.current = true;
+                }}
+                onRecoveryVerifyFail={() => {
+                  recoveryFlowActiveRef.current = false;
+                }}
+                onRecoveryVerified={(session) => {
+                  recoveryFlowActiveRef.current = true;
+                  if (session?.user) {
+                    const profile = mapSupabaseUserToProfile(session.user);
+                    persistUserProfile(profile);
+                    setActiveUser(profile);
+                  }
+                  setScreen('reset-password');
+                }}
                 initialEmail={rememberedEmail}
                 initialRemember={Boolean(rememberedEmail)}
               />
@@ -428,6 +448,7 @@ function AppContent() {
                 theme={theme}
                 onToggleTheme={toggleTheme}
                 onComplete={() => {
+                  recoveryFlowActiveRef.current = false;
                   window.history.replaceState(
                     null,
                     '',
@@ -439,7 +460,10 @@ function AppContent() {
                     setScreen('login');
                   }
                 }}
-                onCancel={handleLogout}
+                onCancel={() => {
+                  recoveryFlowActiveRef.current = false;
+                  handleLogout();
+                }}
               />
             )}
 
