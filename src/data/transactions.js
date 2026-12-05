@@ -1,0 +1,360 @@
+import { getCurrencyDecimals } from './currencies';
+
+export const TRANSACTIONS_STORAGE_KEY = 'sa_expence_transactions';
+
+export function createUuid() {
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.randomUUID === 'function'
+  ) {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+const SCALE_BY_CURRENCY = {
+  KWD: 1,
+  BHD: 1.2,
+  OMR: 1.25,
+  JOD: 2.3,
+  GBP: 2.6,
+  EUR: 3.1,
+  USD: 3.25,
+  CHF: 2.9,
+  CAD: 4.5,
+  AUD: 5,
+  SGD: 4.4,
+  AED: 12,
+  SAR: 12.2,
+  QAR: 11.8,
+  INR: 275,
+  PKR: 900,
+  BDT: 390,
+  PHP: 190,
+  JPY: 500,
+  KRW: 4500,
+};
+
+function scaleAmount(baseKwdAmount, currencyCode) {
+  const decimals = getCurrencyDecimals(currencyCode);
+  const factor = SCALE_BY_CURRENCY[currencyCode] ?? 3.25;
+  const raw = baseKwdAmount * factor;
+  if (decimals === 0) return Math.round(raw);
+  return Number(raw.toFixed(decimals));
+}
+
+export function createSampleTransactions(
+  primaryCurrency = 'KWD',
+  secondaryCurrency = 'INR'
+) {
+  const primaryList =
+    primaryCurrency === 'KWD'
+      ? [
+          {
+            id: 'tx-pri-1',
+            type: 'income',
+            category: 'salary',
+            title: 'Monthly Salary',
+            note: 'Tech Solutions Co.',
+            paymentMode: 'Bank',
+            amount: 1450.0,
+            currency: 'KWD',
+            date: '2026-12-01',
+          },
+          {
+            id: 'tx-pri-2',
+            type: 'expense',
+            category: 'groceries',
+            title: 'Food & Groceries',
+            note: 'Sultan Center Market',
+            paymentMode: 'Card',
+            amount: 42.75,
+            currency: 'KWD',
+            date: '2026-12-02',
+          },
+          {
+            id: 'tx-pri-3',
+            type: 'expense',
+            category: 'transport',
+            title: 'Travel & Fuel',
+            note: 'Alfa Fuel Station',
+            paymentMode: 'Cash',
+            amount: 18.25,
+            currency: 'KWD',
+            date: '2026-12-03',
+          },
+          {
+            id: 'tx-pri-4',
+            type: 'income',
+            category: 'freelance',
+            title: 'UI Consulting',
+            note: 'Client Milestone',
+            paymentMode: 'Bank',
+            amount: 185.5,
+            currency: 'KWD',
+            date: '2026-12-04',
+          },
+          {
+            id: 'tx-pri-5',
+            type: 'expense',
+            category: 'bills',
+            title: 'Mobile & Fiber',
+            note: 'Zain Postpaid Plan',
+            paymentMode: 'Card',
+            amount: 24.5,
+            currency: 'KWD',
+            date: '2026-12-05',
+          },
+          {
+            id: 'tx-pri-6',
+            type: 'expense',
+            category: 'dining',
+            title: 'Coffee & Dining',
+            note: 'Arabica Roastery',
+            paymentMode: 'Card',
+            amount: 12.0,
+            currency: 'KWD',
+            date: '2026-12-05',
+          },
+        ]
+      : [
+          {
+            id: 'tx-pri-1',
+            type: 'income',
+            category: 'salary',
+            title: 'Monthly Salary',
+            note: 'Tech Solutions Co.',
+            paymentMode: 'Bank',
+            amount: scaleAmount(1450, primaryCurrency),
+            currency: primaryCurrency,
+            date: '2026-12-01',
+          },
+          {
+            id: 'tx-pri-2',
+            type: 'expense',
+            category: 'groceries',
+            title: 'Food & Groceries',
+            note: 'Fresh Market',
+            paymentMode: 'Card',
+            amount: scaleAmount(42.75, primaryCurrency),
+            currency: primaryCurrency,
+            date: '2026-12-02',
+          },
+          {
+            id: 'tx-pri-3',
+            type: 'expense',
+            category: 'transport',
+            title: 'Travel & Fuel',
+            note: 'City Fuel Station',
+            paymentMode: 'Cash',
+            amount: scaleAmount(18.25, primaryCurrency),
+            currency: primaryCurrency,
+            date: '2026-12-03',
+          },
+          {
+            id: 'tx-pri-4',
+            type: 'income',
+            category: 'freelance',
+            title: 'UI Consulting',
+            note: 'Client Milestone',
+            paymentMode: 'Bank',
+            amount: scaleAmount(185.5, primaryCurrency),
+            currency: primaryCurrency,
+            date: '2026-12-04',
+          },
+          {
+            id: 'tx-pri-5',
+            type: 'expense',
+            category: 'bills',
+            title: 'Mobile & Fiber',
+            note: 'Monthly Broadband',
+            paymentMode: 'Card',
+            amount: scaleAmount(24.5, primaryCurrency),
+            currency: primaryCurrency,
+            date: '2026-12-05',
+          },
+        ];
+
+  const secondaryList =
+    secondaryCurrency === 'INR'
+      ? [
+          {
+            id: 'tx-sec-1',
+            type: 'income',
+            category: 'freelance',
+            title: 'Freelance Income',
+            note: 'Design Retainer',
+            paymentMode: 'Bank',
+            amount: 65000.0,
+            currency: 'INR',
+            date: '2026-12-01',
+          },
+          {
+            id: 'tx-sec-2',
+            type: 'expense',
+            category: 'transfer',
+            title: 'Family Transfer',
+            note: 'Home Support',
+            paymentMode: 'UPI',
+            amount: 20000.0,
+            currency: 'INR',
+            date: '2026-12-02',
+          },
+          {
+            id: 'tx-sec-3',
+            type: 'expense',
+            category: 'shopping',
+            title: 'Online Shopping',
+            note: 'Amazon India',
+            paymentMode: 'Card',
+            amount: 4850.0,
+            currency: 'INR',
+            date: '2026-12-04',
+          },
+          {
+            id: 'tx-sec-4',
+            type: 'income',
+            category: 'salary',
+            title: 'Dividend Payout',
+            note: 'Index Mutual Fund',
+            paymentMode: 'Bank',
+            amount: 8500.0,
+            currency: 'INR',
+            date: '2026-12-04',
+          },
+          {
+            id: 'tx-sec-5',
+            type: 'expense',
+            category: 'bills',
+            title: 'Home Electricity',
+            note: 'BESCOM Bill Pay',
+            paymentMode: 'UPI',
+            amount: 3450.0,
+            currency: 'INR',
+            date: '2026-12-05',
+          },
+        ]
+      : [
+          {
+            id: 'tx-sec-1',
+            type: 'income',
+            category: 'freelance',
+            title: 'Freelance Income',
+            note: 'Design Retainer',
+            paymentMode: 'Bank',
+            amount: scaleAmount(235, secondaryCurrency),
+            currency: secondaryCurrency,
+            date: '2026-12-01',
+          },
+          {
+            id: 'tx-sec-2',
+            type: 'expense',
+            category: 'transfer',
+            title: 'Family Transfer',
+            note: 'Home Support',
+            paymentMode: 'UPI',
+            amount: scaleAmount(72, secondaryCurrency),
+            currency: secondaryCurrency,
+            date: '2026-12-02',
+          },
+          {
+            id: 'tx-sec-3',
+            type: 'expense',
+            category: 'shopping',
+            title: 'Online Shopping',
+            note: 'Marketplace Order',
+            paymentMode: 'Card',
+            amount: scaleAmount(18, secondaryCurrency),
+            currency: secondaryCurrency,
+            date: '2026-12-04',
+          },
+          {
+            id: 'tx-sec-4',
+            type: 'expense',
+            category: 'bills',
+            title: 'Home Electricity',
+            note: 'Utility Auto-Pay',
+            paymentMode: 'Bank',
+            amount: scaleAmount(12, secondaryCurrency),
+            currency: secondaryCurrency,
+            date: '2026-12-05',
+          },
+        ];
+
+  return [...primaryList, ...secondaryList]
+    .map((tx) => ({
+      ...tx,
+      id: createUuid(),
+    }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+function sanitizeTransaction(tx, index) {
+  if (!tx || typeof tx !== 'object') return null;
+  const amount = Number(tx.amount);
+  const dateStr =
+    typeof tx.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tx.date)
+      ? tx.date
+      : '2026-12-05';
+  if (!Number.isFinite(amount)) return null;
+
+  return {
+    id: typeof tx.id === 'string' && tx.id ? tx.id : `tx-restored-${index}`,
+    type: tx.type === 'income' ? 'income' : 'expense',
+    category: typeof tx.category === 'string' && tx.category ? tx.category : 'other',
+    title: typeof tx.title === 'string' && tx.title ? tx.title : 'Transaction',
+    note: typeof tx.note === 'string' ? tx.note : '',
+    paymentMode:
+      typeof tx.paymentMode === 'string' && tx.paymentMode
+        ? tx.paymentMode
+        : 'Card',
+    amount: Math.abs(amount),
+    currency:
+      typeof tx.currency === 'string' && tx.currency ? tx.currency : 'KWD',
+    date: dateStr,
+  };
+}
+
+export function loadOrSeedTransactions(primaryCurrency, secondaryCurrency) {
+  try {
+    const raw = localStorage.getItem(TRANSACTIONS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        const sanitized = parsed
+          .map((tx, idx) => sanitizeTransaction(tx, idx))
+          .filter(Boolean);
+        if (sanitized.length > 0) {
+          return sanitized;
+        }
+      }
+    }
+  } catch {
+    // Fall through to seed
+  }
+
+  const seeded = createSampleTransactions(primaryCurrency, secondaryCurrency);
+  saveTransactions(seeded);
+  return seeded;
+}
+
+export function saveTransactions(transactions) {
+  try {
+    localStorage.setItem(
+      TRANSACTIONS_STORAGE_KEY,
+      JSON.stringify(transactions)
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function resetSampleTransactions(primaryCurrency, secondaryCurrency) {
+  const seeded = createSampleTransactions(primaryCurrency, secondaryCurrency);
+  saveTransactions(seeded);
+  return seeded;
+}

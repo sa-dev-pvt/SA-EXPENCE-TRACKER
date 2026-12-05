@@ -1,0 +1,71 @@
+import { resolveCategoryMeta } from '../data/categories';
+import { formatCurrencyValue } from '../data/currencies';
+import { formatDisplayDate } from '../utils/dateUtils';
+
+const MODE_BADGE_STYLES = {
+  Card: 'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/60',
+  Bank: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60',
+  Cash: 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
+  UPI: 'bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-950/50 dark:text-violet-300 dark:border-violet-800/60',
+};
+
+export default function TransactionRow({
+  transaction,
+  customCategories,
+  onSelect,
+}) {
+  const { type, category, title, note, paymentMode, amount, currency, date } =
+    transaction;
+  const isIncome = type === 'income';
+  const categoryMeta = resolveCategoryMeta(category, type, customCategories);
+  const CategoryIcon = categoryMeta.IconComponent;
+  const modeStyle =
+    MODE_BADGE_STYLES[paymentMode] ||
+    'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
+
+  const subtitle = note
+    ? `${note} • ${formatDisplayDate(date)}`
+    : formatDisplayDate(date);
+
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect?.(transaction)}
+      className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 text-left shadow-xs transition hover:border-emerald-500/40 hover:bg-slate-50/70 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] dark:border-slate-800/80 dark:bg-slate-800/50 dark:hover:border-emerald-500/40 dark:hover:bg-slate-800"
+    >
+      <div
+        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${categoryMeta.badgeClass}`}
+      >
+        <CategoryIcon className="h-5 w-5" aria-hidden="true" />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+            {title}
+          </p>
+          <span
+            className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${modeStyle}`}
+          >
+            {paymentMode}
+          </span>
+        </div>
+        <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+          {subtitle}
+        </p>
+      </div>
+
+      <div className="shrink-0 text-right">
+        <p
+          className={`text-sm font-bold tabular-nums ${
+            isIncome
+              ? 'text-[#059669] dark:text-emerald-400'
+              : 'text-rose-500 dark:text-rose-400'
+          }`}
+        >
+          {isIncome ? '+' : '-'} {formatCurrencyValue(amount, currency)}
+        </p>
+      </div>
+    </button>
+  );
+}
