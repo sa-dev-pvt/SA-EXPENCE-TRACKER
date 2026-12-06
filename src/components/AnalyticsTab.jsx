@@ -91,15 +91,19 @@ export default function AnalyticsTab({
   onChangeMonth,
   primaryCurrency,
   secondaryCurrency,
+  currencyMode = 'dual',
   activeCurrencySlot,
   onSelectCurrencySlot,
   transactions,
   customCategories,
 }) {
   const [breakdownType, setBreakdownType] = useState('expense');
+  const isSingleMode = currencyMode === 'single';
 
   const activeCurrency =
-    activeCurrencySlot === 'secondary' ? secondaryCurrency : primaryCurrency;
+    !isSingleMode && activeCurrencySlot === 'secondary'
+      ? secondaryCurrency
+      : primaryCurrency;
 
   const monthTransactions = useMemo(
     () =>
@@ -227,39 +231,45 @@ export default function AnalyticsTab({
             </button>
           </div>
 
-          <div
-            role="tablist"
-            aria-label="Analytics Currency Switcher"
-            className="grid grid-cols-2 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeCurrencySlot === 'primary'}
-              onClick={() => onSelectCurrencySlot('primary')}
-              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold tracking-wide transition ${
-                activeCurrencySlot === 'primary'
-                  ? 'bg-[#059669] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
+          {isSingleMode ? (
+            <span className="inline-flex items-center rounded-full bg-[#059669] px-3 py-1 text-xs font-bold tracking-wide text-white shadow-xs">
               {primaryCurrency}
-            </button>
-
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeCurrencySlot === 'secondary'}
-              onClick={() => onSelectCurrencySlot('secondary')}
-              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold tracking-wide transition ${
-                activeCurrencySlot === 'secondary'
-                  ? 'bg-[#059669] text-white shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
+            </span>
+          ) : (
+            <div
+              role="tablist"
+              aria-label="Analytics Currency Switcher"
+              className="grid grid-cols-2 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
             >
-              {secondaryCurrency}
-            </button>
-          </div>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCurrencySlot === 'primary'}
+                onClick={() => onSelectCurrencySlot('primary')}
+                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold tracking-wide transition ${
+                  activeCurrencySlot === 'primary'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {primaryCurrency}
+              </button>
+
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeCurrencySlot === 'secondary'}
+                onClick={() => onSelectCurrencySlot('secondary')}
+                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold tracking-wide transition ${
+                  activeCurrencySlot === 'secondary'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {secondaryCurrency}
+              </button>
+            </div>
+          )}
         </div>
       </header>
 

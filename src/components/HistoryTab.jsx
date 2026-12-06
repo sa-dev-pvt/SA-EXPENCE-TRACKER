@@ -19,10 +19,12 @@ export default function HistoryTab({
   onToggleTheme,
   primaryCurrency,
   secondaryCurrency,
+  currencyMode = 'dual',
   transactions,
   customCategories,
   onEditTransaction,
 }) {
+  const isSingleMode = currencyMode === 'single';
   const [currencySlot, setCurrencySlot] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
@@ -38,11 +40,15 @@ export default function HistoryTab({
     const q = searchQuery.trim().toLowerCase();
 
     return transactions.filter((tx) => {
-      if (currencySlot === 'primary' && tx.currency !== primaryCurrency) {
-        return false;
-      }
-      if (currencySlot === 'secondary' && tx.currency !== secondaryCurrency) {
-        return false;
+      if (isSingleMode) {
+        if (tx.currency !== primaryCurrency) return false;
+      } else {
+        if (currencySlot === 'primary' && tx.currency !== primaryCurrency) {
+          return false;
+        }
+        if (currencySlot === 'secondary' && tx.currency !== secondaryCurrency) {
+          return false;
+        }
       }
       if (typeFilter !== 'all' && tx.type !== typeFilter) {
         return false;
@@ -80,6 +86,7 @@ export default function HistoryTab({
     });
   }, [
     transactions,
+    isSingleMode,
     currencySlot,
     primaryCurrency,
     secondaryCurrency,
@@ -122,7 +129,7 @@ export default function HistoryTab({
     typeFilter !== 'all' ||
     modeFilter !== 'All' ||
     monthFilter !== 'all' ||
-    currencySlot !== 'all';
+    (!isSingleMode && currencySlot !== 'all');
 
   const clearAllFilters = () => {
     setSearchQuery('');
@@ -153,32 +160,34 @@ export default function HistoryTab({
         </div>
 
         {/* Dual-Currency Switcher Pill [ Primary | Secondary | All ] */}
-        <div
-          role="tablist"
-          aria-label="History Currency Filter"
-          className="grid grid-cols-3 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
-        >
-          {[
-            { key: 'primary', label: primaryCurrency },
-            { key: 'secondary', label: secondaryCurrency },
-            { key: 'all', label: 'All' },
-          ].map((opt) => (
-            <button
-              key={opt.key}
-              type="button"
-              role="tab"
-              aria-selected={currencySlot === opt.key}
-              onClick={() => setCurrencySlot(opt.key)}
-              className={`cursor-pointer rounded-full py-1.5 text-xs font-bold tracking-wide transition-all ${
-                currencySlot === opt.key
-                  ? 'bg-[#059669] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        {!isSingleMode && (
+          <div
+            role="tablist"
+            aria-label="History Currency Filter"
+            className="grid grid-cols-3 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
+          >
+            {[
+              { key: 'primary', label: primaryCurrency },
+              { key: 'secondary', label: secondaryCurrency },
+              { key: 'all', label: 'All' },
+            ].map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                role="tab"
+                aria-selected={currencySlot === opt.key}
+                onClick={() => setCurrencySlot(opt.key)}
+                className={`cursor-pointer rounded-full py-1.5 text-xs font-bold tracking-wide transition-all ${
+                  currencySlot === opt.key
+                    ? 'bg-[#059669] text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
       {/* Search & Filters */}

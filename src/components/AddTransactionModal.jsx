@@ -31,6 +31,7 @@ function TransactionSheetContent({
   onToggleTheme,
   primaryCurrency,
   secondaryCurrency,
+  currencyMode = 'dual',
   defaultCurrencySlot,
   customCategories,
   editingTransaction,
@@ -40,6 +41,7 @@ function TransactionSheetContent({
   onClose,
 }) {
   const isEditing = Boolean(editingTransaction);
+  const isSingleMode = currencyMode === 'single';
 
   const initialType = editingTransaction?.type || 'expense';
   const initialCurrencySlot = editingTransaction
@@ -90,7 +92,9 @@ function TransactionSheetContent({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const activeCurrency =
-    currencySlot === 'secondary' ? secondaryCurrency : primaryCurrency;
+    !isSingleMode && currencySlot === 'secondary'
+      ? secondaryCurrency
+      : primaryCurrency;
   const decimals = getCurrencyDecimals(activeCurrency);
   const stepValue = decimals === 0 ? '1' : `0.${'0'.repeat(decimals - 1)}1`;
   const amountPlaceholder = decimals === 0 ? '0' : `0.${'0'.repeat(decimals)}`;
@@ -241,35 +245,41 @@ function TransactionSheetContent({
                 Amount
               </label>
 
-              {/* Quick Dual-Currency Toggle Pill */}
-              <div
-                role="group"
-                aria-label="Transaction Currency"
-                className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
-              >
-                <button
-                  type="button"
-                  onClick={() => setCurrencySlot('primary')}
-                  className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
-                    currencySlot === 'primary'
-                      ? 'bg-[#059669] text-white'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
-                >
+              {/* Quick Dual-Currency Toggle Pill or Single-Currency Badge */}
+              {isSingleMode ? (
+                <span className="inline-flex items-center rounded-full bg-[#059669] px-3 py-1 text-[11px] font-bold text-white">
                   {primaryCurrency}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCurrencySlot('secondary')}
-                  className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
-                    currencySlot === 'secondary'
-                      ? 'bg-[#059669] text-white'
-                      : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
-                  }`}
+                </span>
+              ) : (
+                <div
+                  role="group"
+                  aria-label="Transaction Currency"
+                  className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
                 >
-                  {secondaryCurrency}
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setCurrencySlot('primary')}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                      currencySlot === 'primary'
+                        ? 'bg-[#059669] text-white'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {primaryCurrency}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCurrencySlot('secondary')}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                      currencySlot === 'secondary'
+                        ? 'bg-[#059669] text-white'
+                        : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {secondaryCurrency}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="mt-2 flex items-baseline gap-2">
@@ -557,6 +567,7 @@ export default function AddTransactionModal({
   onToggleTheme,
   primaryCurrency,
   secondaryCurrency,
+  currencyMode = 'dual',
   defaultCurrencySlot,
   customCategories,
   editingTransaction,
@@ -589,6 +600,7 @@ export default function AddTransactionModal({
         onToggleTheme={onToggleTheme}
         primaryCurrency={primaryCurrency}
         secondaryCurrency={secondaryCurrency}
+        currencyMode={currencyMode}
         defaultCurrencySlot={defaultCurrencySlot}
         customCategories={customCategories}
         editingTransaction={editingTransaction}

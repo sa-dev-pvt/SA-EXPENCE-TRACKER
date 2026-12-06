@@ -67,10 +67,11 @@ export default function SettingsTab({
   selectedMonth,
   transactions,
   customCategories,
-  onUpdateCurrencies,
+  onUpdateCurrencyPreferences,
   onClearAllData,
   onLogout,
 }) {
+  const isSingleMode = user.currencyMode === 'single';
   const [exportScope, setExportScope] = useState('month');
   const [exportCurrency, setExportCurrency] = useState('both');
   const [currencySaved, setCurrencySaved] = useState(false);
@@ -90,16 +91,24 @@ export default function SettingsTab({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isClearModalOpen, isClearing]);
 
-  const handlePrimaryChange = (code) => {
-    onUpdateCurrencies(code, user.secondaryCurrency);
+  const showSavedBadge = () => {
     setCurrencySaved(true);
     setTimeout(() => setCurrencySaved(false), 2000);
   };
 
+  const handleModeChange = (mode) => {
+    onUpdateCurrencyPreferences({ currencyMode: mode });
+    showSavedBadge();
+  };
+
+  const handlePrimaryChange = (code) => {
+    onUpdateCurrencyPreferences({ primaryCurrency: code });
+    showSavedBadge();
+  };
+
   const handleSecondaryChange = (code) => {
-    onUpdateCurrencies(user.primaryCurrency, code);
-    setCurrencySaved(true);
-    setTimeout(() => setCurrencySaved(false), 2000);
+    onUpdateCurrencyPreferences({ secondaryCurrency: code });
+    showSavedBadge();
   };
 
   const handleExportExcel = async () => {
@@ -112,7 +121,7 @@ export default function SettingsTab({
       customCategories,
       scope: exportScope,
       selectedMonth,
-      currencyFilter: exportCurrency,
+      currencyFilter: isSingleMode ? 'primary' : exportCurrency,
     });
     setExportStatus(`Downloaded Excel report (${count} entries).`);
     setTimeout(() => setExportStatus(''), 3000);
@@ -126,7 +135,7 @@ export default function SettingsTab({
       customCategories,
       scope: exportScope,
       selectedMonth,
-      currencyFilter: exportCurrency,
+      currencyFilter: isSingleMode ? 'primary' : exportCurrency,
     });
     setExportStatus(`Downloaded PDF statement (${count} entries).`);
     setTimeout(() => setExportStatus(''), 3000);
@@ -208,6 +217,44 @@ export default function SettingsTab({
             <span>Currency Preferences</span>
           </div>
 
+          <div>
+            <span className="mb-1.5 block text-xs font-medium text-slate-500 dark:text-slate-400">
+              Currency Display Mode
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Currency Display Mode"
+              className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-900"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!isSingleMode}
+                onClick={() => handleModeChange('dual')}
+                className={`cursor-pointer truncate rounded-full px-2 py-1.5 text-[11px] font-semibold transition ${
+                  !isSingleMode
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                Dual Currency ({user.primaryCurrency} &amp; {user.secondaryCurrency})
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isSingleMode}
+                onClick={() => handleModeChange('single')}
+                className={`cursor-pointer rounded-full px-2 py-1.5 text-[11px] font-semibold transition ${
+                  isSingleMode
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                Single Currency
+              </button>
+            </div>
+          </div>
+
           <SettingsCurrencySelect
             id="settings-primary-currency"
             label="Primary Currency"
@@ -215,12 +262,14 @@ export default function SettingsTab({
             onChange={handlePrimaryChange}
           />
 
-          <SettingsCurrencySelect
-            id="settings-secondary-currency"
-            label="Secondary Currency"
-            value={user.secondaryCurrency}
-            onChange={handleSecondaryChange}
-          />
+          {!isSingleMode && (
+            <SettingsCurrencySelect
+              id="settings-secondary-currency"
+              label="Secondary Currency"
+              value={user.secondaryCurrency}
+              onChange={handleSecondaryChange}
+            />
+          )}
         </div>
       </div>
 
@@ -269,32 +318,34 @@ export default function SettingsTab({
           </div>
         </div>
 
-        {/* Currency Selector */}
-        <div>
-          <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-            Currencies Included
-          </span>
-          <div className="grid grid-cols-3 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
-            {[
-              { key: 'primary', label: user.primaryCurrency },
-              { key: 'secondary', label: user.secondaryCurrency },
-              { key: 'both', label: 'Both' },
-            ].map((opt) => (
-              <button
-                key={opt.key}
-                type="button"
-                onClick={() => setExportCurrency(opt.key)}
-                className={`cursor-pointer rounded-full py-1.5 text-xs font-semibold transition ${
-                  exportCurrency === opt.key
-                    ? 'bg-[#059669] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+        {/* Currency Selector (Dual Mode Only) */}
+        {!isSingleMode && (
+          <div>
+            <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+              Currencies Included
+            </span>
+            <div className="grid grid-cols-3 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
+              {[
+                { key: 'primary', label: user.primaryCurrency },
+                { key: 'secondary', label: user.secondaryCurrency },
+                { key: 'both', label: 'Both' },
+              ].map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => setExportCurrency(opt.key)}
+                  className={`cursor-pointer rounded-full py-1.5 text-xs font-semibold transition ${
+                    exportCurrency === opt.key
+                      ? 'bg-[#059669] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Download Buttons */}
         <div className="grid grid-cols-2 gap-2.5 pt-1">

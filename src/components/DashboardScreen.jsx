@@ -51,6 +51,12 @@ function readUserProfile(fallbackUser) {
             parsed.secondaryCurrency ||
             fallbackUser?.secondaryCurrency ||
             'INR',
+          currencyMode:
+            parsed.currencyMode === 'single'
+              ? 'single'
+              : fallbackUser?.currencyMode === 'single'
+                ? 'single'
+                : 'dual',
         };
       }
     }
@@ -63,6 +69,7 @@ function readUserProfile(fallbackUser) {
     email: fallbackUser?.email || '',
     primaryCurrency: fallbackUser?.primaryCurrency || 'KWD',
     secondaryCurrency: fallbackUser?.secondaryCurrency || 'INR',
+    currencyMode: fallbackUser?.currencyMode === 'single' ? 'single' : 'dual',
   };
 }
 
@@ -79,6 +86,8 @@ export default function DashboardScreen({
   const [activeTab, setActiveTab] = useState('home');
   const [selectedMonth, setSelectedMonth] = useState('2026-12');
   const [activeCurrencySlot, setActiveCurrencySlot] = useState('primary');
+  const effectiveCurrencySlot =
+    profile.currencyMode === 'single' ? 'primary' : activeCurrencySlot;
   const [transactions, setTransactions] = useState(() =>
     isCloudMode
       ? []
@@ -240,12 +249,20 @@ export default function DashboardScreen({
     }
   };
 
-  const handleUpdateCurrencies = (primaryCurrency, secondaryCurrency) => {
+  const handleUpdateCurrencyPreferences = ({
+    primaryCurrency,
+    secondaryCurrency,
+    currencyMode,
+  }) => {
     const updatedProfile = {
       ...profile,
-      primaryCurrency,
-      secondaryCurrency,
+      primaryCurrency: primaryCurrency ?? profile.primaryCurrency,
+      secondaryCurrency: secondaryCurrency ?? profile.secondaryCurrency,
+      currencyMode: currencyMode ?? profile.currencyMode,
     };
+    if (updatedProfile.currencyMode === 'single') {
+      setActiveCurrencySlot('primary');
+    }
     onUpdateUser(updatedProfile);
   };
 
@@ -332,7 +349,8 @@ export default function DashboardScreen({
               onChangeMonth={setSelectedMonth}
               primaryCurrency={profile.primaryCurrency}
               secondaryCurrency={profile.secondaryCurrency}
-              activeCurrencySlot={activeCurrencySlot}
+              currencyMode={profile.currencyMode}
+              activeCurrencySlot={effectiveCurrencySlot}
               onSelectCurrencySlot={setActiveCurrencySlot}
               transactions={transactions}
               customCategories={customCategories}
@@ -347,6 +365,7 @@ export default function DashboardScreen({
             onToggleTheme={onToggleTheme}
             primaryCurrency={profile.primaryCurrency}
             secondaryCurrency={profile.secondaryCurrency}
+            currencyMode={profile.currencyMode}
             transactions={transactions}
             customCategories={customCategories}
             onEditTransaction={handleOpenEditModal}
@@ -361,7 +380,8 @@ export default function DashboardScreen({
             onChangeMonth={setSelectedMonth}
             primaryCurrency={profile.primaryCurrency}
             secondaryCurrency={profile.secondaryCurrency}
-            activeCurrencySlot={activeCurrencySlot}
+            currencyMode={profile.currencyMode}
+            activeCurrencySlot={effectiveCurrencySlot}
             onSelectCurrencySlot={setActiveCurrencySlot}
             transactions={transactions}
             customCategories={customCategories}
@@ -375,7 +395,7 @@ export default function DashboardScreen({
               selectedMonth={selectedMonth}
               transactions={transactions}
               customCategories={customCategories}
-              onUpdateCurrencies={handleUpdateCurrencies}
+              onUpdateCurrencyPreferences={handleUpdateCurrencyPreferences}
               onClearAllData={handleClearAllData}
               onLogout={onLogout}
             />
@@ -450,7 +470,8 @@ export default function DashboardScreen({
         onToggleTheme={onToggleTheme}
         primaryCurrency={profile.primaryCurrency}
         secondaryCurrency={profile.secondaryCurrency}
-        defaultCurrencySlot={activeCurrencySlot}
+        currencyMode={profile.currencyMode}
+        defaultCurrencySlot={effectiveCurrencySlot}
         customCategories={customCategories}
         editingTransaction={editingTransaction}
         onAddCustomCategory={handleAddCustomCategory}

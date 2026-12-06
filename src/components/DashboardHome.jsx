@@ -15,14 +15,18 @@ export default function DashboardHome({
   onChangeMonth,
   primaryCurrency,
   secondaryCurrency,
+  currencyMode = 'dual',
   activeCurrencySlot,
   onSelectCurrencySlot,
   transactions,
   customCategories,
   onEditTransaction,
 }) {
+  const isSingleMode = currencyMode === 'single';
   const activeCurrency =
-    activeCurrencySlot === 'secondary' ? secondaryCurrency : primaryCurrency;
+    !isSingleMode && activeCurrencySlot === 'secondary'
+      ? secondaryCurrency
+      : primaryCurrency;
 
   const filteredTransactions = transactions.filter(
     (tx) =>
@@ -78,39 +82,41 @@ export default function DashboardHome({
         </div>
 
         {/* Segmented Dual-Currency Pill Bar [ Primary | Secondary ] */}
-        <div
-          role="tablist"
-          aria-label="Currency Switcher"
-          className="grid grid-cols-2 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeCurrencySlot === 'primary'}
-            onClick={() => onSelectCurrencySlot('primary')}
-            className={`cursor-pointer rounded-full py-2 text-xs font-bold tracking-wide transition-all duration-200 ${
-              activeCurrencySlot === 'primary'
-                ? 'bg-[#059669] text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-            }`}
+        {!isSingleMode && (
+          <div
+            role="tablist"
+            aria-label="Currency Switcher"
+            className="grid grid-cols-2 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
           >
-            {primaryCurrency}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCurrencySlot === 'primary'}
+              onClick={() => onSelectCurrencySlot('primary')}
+              className={`cursor-pointer rounded-full py-2 text-xs font-bold tracking-wide transition-all duration-200 ${
+                activeCurrencySlot === 'primary'
+                  ? 'bg-[#059669] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              {primaryCurrency}
+            </button>
 
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeCurrencySlot === 'secondary'}
-            onClick={() => onSelectCurrencySlot('secondary')}
-            className={`cursor-pointer rounded-full py-2 text-xs font-bold tracking-wide transition-all duration-200 ${
-              activeCurrencySlot === 'secondary'
-                ? 'bg-[#059669] text-white shadow-sm'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-            }`}
-          >
-            {secondaryCurrency}
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeCurrencySlot === 'secondary'}
+              onClick={() => onSelectCurrencySlot('secondary')}
+              className={`cursor-pointer rounded-full py-2 text-xs font-bold tracking-wide transition-all duration-200 ${
+                activeCurrencySlot === 'secondary'
+                  ? 'bg-[#059669] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              {secondaryCurrency}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Prominent Total Balance Card */}

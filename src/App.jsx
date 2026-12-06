@@ -119,6 +119,8 @@ function readStoredUser() {
           parsed.secondaryCurrency
             ? parsed.secondaryCurrency
             : 'INR',
+        currencyMode:
+          parsed.currencyMode === 'single' ? 'single' : 'dual',
       };
     }
   } catch {
@@ -153,6 +155,7 @@ function mapSupabaseUserToProfile(supabaseUser) {
     email,
     primaryCurrency: meta.primary_currency || 'KWD',
     secondaryCurrency: meta.secondary_currency || 'INR',
+    currencyMode: meta.currency_mode === 'single' ? 'single' : 'dual',
   };
 }
 
@@ -302,6 +305,8 @@ function AppContent() {
             email,
             primaryCurrency: stored?.primaryCurrency || 'KWD',
             secondaryCurrency: stored?.secondaryCurrency || 'INR',
+            currencyMode:
+              stored?.currencyMode === 'single' ? 'single' : 'dual',
           };
 
     persistUserProfile(userPayload);
@@ -339,6 +344,7 @@ function AppContent() {
       email,
       primaryCurrency,
       secondaryCurrency,
+      currencyMode: 'dual',
     };
     persistUserProfile(userPayload);
     resetSampleTransactions(primaryCurrency, secondaryCurrency);
@@ -360,6 +366,8 @@ function AppContent() {
           full_name: updatedProfile.name,
           primary_currency: updatedProfile.primaryCurrency,
           secondary_currency: updatedProfile.secondaryCurrency,
+          currency_mode:
+            updatedProfile.currencyMode === 'single' ? 'single' : 'dual',
         },
       });
     }
