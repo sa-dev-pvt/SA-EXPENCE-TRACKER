@@ -18,7 +18,7 @@ import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import ThemeToggle from './ThemeToggle';
 import WalletBadge from './WalletBadge';
 
-function CurrencySelect({ id, label, value, onChange }) {
+function CurrencySelect({ id, label, value, onChange, helperText }) {
   return (
     <div>
       <label
@@ -54,6 +54,11 @@ function CurrencySelect({ id, label, value, onChange }) {
           aria-hidden="true"
         />
       </div>
+      {helperText && (
+        <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          {helperText}
+        </p>
+      )}
     </div>
   );
 }
@@ -69,9 +74,9 @@ export default function SignUpScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [currencyMode, setCurrencyMode] = useState('dual');
-  const [primaryCurrency, setPrimaryCurrency] = useState('KWD');
-  const [secondaryCurrency, setSecondaryCurrency] = useState('INR');
+  const [currencyMode, setCurrencyMode] = useState('single');
+  const [primaryCurrency, setPrimaryCurrency] = useState('INR');
+  const [secondaryCurrency, setSecondaryCurrency] = useState('KWD');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -316,19 +321,6 @@ export default function SignUpScreen({
               <button
                 type="button"
                 role="radio"
-                aria-checked={currencyMode === 'dual'}
-                onClick={() => setCurrencyMode('dual')}
-                className={`cursor-pointer truncate rounded-full px-2 py-2 text-xs font-semibold transition ${
-                  currencyMode === 'dual'
-                    ? 'bg-[#059669] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                Dual Currency ({primaryCurrency} &amp; {secondaryCurrency})
-              </button>
-              <button
-                type="button"
-                role="radio"
                 aria-checked={currencyMode === 'single'}
                 onClick={() => setCurrencyMode('single')}
                 className={`cursor-pointer rounded-full px-2 py-2 text-xs font-semibold transition ${
@@ -339,15 +331,35 @@ export default function SignUpScreen({
               >
                 Single Currency
               </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={currencyMode === 'dual'}
+                onClick={() => setCurrencyMode('dual')}
+                className={`cursor-pointer rounded-full px-2 py-2 text-xs font-semibold transition ${
+                  currencyMode === 'dual'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                Dual Currency
+              </button>
             </div>
           </div>
 
           {/* Primary & Secondary Currencies */}
           <CurrencySelect
             id="primary-currency"
-            label="Primary Currency"
+            label={
+              currencyMode === 'single' ? 'Select Currency' : 'Primary Currency'
+            }
             value={primaryCurrency}
             onChange={setPrimaryCurrency}
+            helperText={
+              currencyMode === 'single'
+                ? 'Choose which currency you want to use'
+                : undefined
+            }
           />
 
           {currencyMode === 'dual' && (

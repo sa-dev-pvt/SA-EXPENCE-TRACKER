@@ -324,7 +324,7 @@ function AppContent() {
     email,
     primaryCurrency,
     secondaryCurrency,
-    currencyMode = 'dual',
+    currencyMode = 'single',
     session,
   }) => {
     if (isSupabaseConfigured && session?.user) {

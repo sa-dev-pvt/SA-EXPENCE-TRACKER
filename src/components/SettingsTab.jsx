@@ -229,19 +229,6 @@ export default function SettingsTab({
               <button
                 type="button"
                 role="radio"
-                aria-checked={!isSingleMode}
-                onClick={() => handleModeChange('dual')}
-                className={`cursor-pointer truncate rounded-full px-2 py-1.5 text-[11px] font-semibold transition ${
-                  !isSingleMode
-                    ? 'bg-[#059669] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                }`}
-              >
-                Dual Currency ({user.primaryCurrency} &amp; {user.secondaryCurrency})
-              </button>
-              <button
-                type="button"
-                role="radio"
                 aria-checked={isSingleMode}
                 onClick={() => handleModeChange('single')}
                 className={`cursor-pointer rounded-full px-2 py-1.5 text-[11px] font-semibold transition ${
@@ -251,6 +238,19 @@ export default function SettingsTab({
                 }`}
               >
                 Single Currency
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!isSingleMode}
+                onClick={() => handleModeChange('dual')}
+                className={`cursor-pointer rounded-full px-2 py-1.5 text-[11px] font-semibold transition ${
+                  !isSingleMode
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                Dual Currency
               </button>
             </div>
           </div>
