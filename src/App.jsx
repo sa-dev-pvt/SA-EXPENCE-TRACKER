@@ -404,6 +404,10 @@ function AppContent() {
                 onToggleTheme={toggleTheme}
                 onSwitchToSignUp={() => setScreen('signup')}
                 onSuccess={handleLoginSuccess}
+                onRequireSignupVerification={(unverifiedEmail) => {
+                  setPendingVerificationEmail(unverifiedEmail);
+                  setScreen('verify-email');
+                }}
                 onRecoveryVerifyStart={() => {
                   recoveryFlowActiveRef.current = true;
                 }}
@@ -439,6 +443,14 @@ function AppContent() {
                 theme={theme}
                 onToggleTheme={toggleTheme}
                 email={pendingVerificationEmail}
+                onVerified={(session) => {
+                  if (session?.user) {
+                    const profile = mapSupabaseUserToProfile(session.user);
+                    persistUserProfile(profile);
+                    setActiveUser(profile);
+                    setScreen('dashboard');
+                  }
+                }}
                 onBackToLogin={() => setScreen('login')}
               />
             )}

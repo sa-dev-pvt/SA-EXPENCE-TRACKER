@@ -17,6 +17,7 @@ export default function LoginScreen({
   onToggleTheme,
   onSwitchToSignUp,
   onSuccess,
+  onRequireSignupVerification,
   onRecoveryVerifyStart,
   onRecoveryVerifyFail,
   onRecoveryVerified,
@@ -79,7 +80,7 @@ export default function LoginScreen({
       ) {
         setUnconfirmedEmail(trimmedEmail);
         setError(
-          'Your email is not verified yet. Please click the confirmation link sent to your inbox.'
+          'Your email is not verified yet. Enter your 6-digit verification code to activate your account.'
         );
       } else {
         setError(msg);
@@ -107,20 +108,16 @@ export default function LoginScreen({
     const { error: resendErr } = await supabase.auth.resend({
       type: 'signup',
       email: unconfirmedEmail,
-      options: {
-        emailRedirectTo: window.location.origin,
-      },
     });
 
     setResendingLink(false);
     if (resendErr) {
-      setError(resendErr.message || 'Could not resend confirmation link.');
+      setError(resendErr.message || 'Could not resend verification code.');
     } else {
+      const targetEmail = unconfirmedEmail;
       setError('');
       setUnconfirmedEmail('');
-      setInfoMessage(
-        `Confirmation link resent to ${unconfirmedEmail}. Please check your inbox.`
-      );
+      onRequireSignupVerification?.(targetEmail);
     }
   };
 
@@ -274,8 +271,8 @@ export default function LoginScreen({
                 />
                 <span>
                   {resendingLink
-                    ? 'Resending...'
-                    : 'Resend Confirmation Link'}
+                    ? 'Sending Code...'
+                    : 'Send & Enter 6-Digit Code'}
                 </span>
               </button>
             )}
