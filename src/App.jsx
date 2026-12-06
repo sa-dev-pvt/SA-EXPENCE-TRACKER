@@ -324,6 +324,7 @@ function AppContent() {
     email,
     primaryCurrency,
     secondaryCurrency,
+    currencyMode = 'dual',
     session,
   }) => {
     if (isSupabaseConfigured && session?.user) {
@@ -344,7 +345,7 @@ function AppContent() {
       email,
       primaryCurrency,
       secondaryCurrency,
-      currencyMode: 'dual',
+      currencyMode: currencyMode === 'single' ? 'single' : 'dual',
     };
     persistUserProfile(userPayload);
     resetSampleTransactions(primaryCurrency, secondaryCurrency);

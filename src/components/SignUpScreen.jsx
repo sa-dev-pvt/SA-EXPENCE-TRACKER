@@ -69,6 +69,7 @@ export default function SignUpScreen({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [currencyMode, setCurrencyMode] = useState('dual');
   const [primaryCurrency, setPrimaryCurrency] = useState('KWD');
   const [secondaryCurrency, setSecondaryCurrency] = useState('INR');
   const [loading, setLoading] = useState(false);
@@ -100,6 +101,7 @@ export default function SignUpScreen({
         email: trimmedEmail,
         primaryCurrency,
         secondaryCurrency,
+        currencyMode,
       });
       return;
     }
@@ -114,6 +116,7 @@ export default function SignUpScreen({
           full_name: trimmedName,
           primary_currency: primaryCurrency,
           secondary_currency: secondaryCurrency,
+          currency_mode: currencyMode,
         },
       },
     });
@@ -136,6 +139,22 @@ export default function SignUpScreen({
       return;
     }
 
+    try {
+      localStorage.setItem(
+        'sa_expence_user',
+        JSON.stringify({
+          id: data?.user?.id || null,
+          name: trimmedName,
+          email: trimmedEmail,
+          primaryCurrency,
+          secondaryCurrency,
+          currencyMode,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+
     // Email confirmation pending: do NOT log in yet — show Verify Your Email screen
     if (data?.user && !data?.session) {
       onVerificationRequired(trimmedEmail);
@@ -148,6 +167,7 @@ export default function SignUpScreen({
         email: trimmedEmail,
         primaryCurrency,
         secondaryCurrency,
+        currencyMode,
         session: data.session,
       });
     }
@@ -283,6 +303,45 @@ export default function SignUpScreen({
             </div>
           </div>
 
+          {/* Currency Display Mode */}
+          <div>
+            <span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Currency Display Mode
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Currency Display Mode"
+              className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800/80"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={currencyMode === 'dual'}
+                onClick={() => setCurrencyMode('dual')}
+                className={`cursor-pointer truncate rounded-full px-2 py-2 text-xs font-semibold transition ${
+                  currencyMode === 'dual'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                Dual Currency ({primaryCurrency} &amp; {secondaryCurrency})
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={currencyMode === 'single'}
+                onClick={() => setCurrencyMode('single')}
+                className={`cursor-pointer rounded-full px-2 py-2 text-xs font-semibold transition ${
+                  currencyMode === 'single'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                }`}
+              >
+                Single Currency
+              </button>
+            </div>
+          </div>
+
           {/* Primary & Secondary Currencies */}
           <CurrencySelect
             id="primary-currency"
@@ -291,12 +350,14 @@ export default function SignUpScreen({
             onChange={setPrimaryCurrency}
           />
 
-          <CurrencySelect
-            id="secondary-currency"
-            label="Secondary Currency"
-            value={secondaryCurrency}
-            onChange={setSecondaryCurrency}
-          />
+          {currencyMode === 'dual' && (
+            <CurrencySelect
+              id="secondary-currency"
+              label="Secondary Currency"
+              value={secondaryCurrency}
+              onChange={setSecondaryCurrency}
+            />
+          )}
 
           {/* Submit */}
           <button
