@@ -81,18 +81,13 @@ export async function deleteCloudTransaction(txId, userId) {
   return { error };
 }
 
-export async function replaceCloudTransactionsWithSamples(sampleList, userId) {
+export async function clearAllCloudUserData(userId) {
   if (!supabase || !userId) return { error: null };
-  const { error: delError } = await supabase
-    .from('transactions')
-    .delete()
-    .eq('user_id', userId);
-  if (delError) return { error: delError };
-
-  if (sampleList.length === 0) return { error: null };
-  const rows = sampleList.map((tx) => mapAppTransactionToDb(tx, userId));
-  const { error: insError } = await supabase.from('transactions').insert(rows);
-  return { error: insError };
+  const [txRes, catRes] = await Promise.all([
+    supabase.from('transactions').delete().eq('user_id', userId),
+    supabase.from('custom_categories').delete().eq('user_id', userId),
+  ]);
+  return { error: txRes.error || catRes.error || null };
 }
 
 export async function fetchCloudCustomCategories(userId) {

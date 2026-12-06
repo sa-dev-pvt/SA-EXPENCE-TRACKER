@@ -13,19 +13,17 @@ import {
   saveCustomCategories,
 } from '../data/categories';
 import {
+  clearAllCloudUserData,
   deleteCloudTransaction,
   fetchCloudCustomCategories,
   fetchCloudTransactions,
   insertCloudCustomCategory,
   insertCloudTransaction,
-  replaceCloudTransactionsWithSamples,
   updateCloudTransaction,
 } from '../data/cloudSync';
 import {
-  createSampleTransactions,
   createUuid,
   loadOrSeedTransactions,
-  resetSampleTransactions,
   saveTransactions,
 } from '../data/transactions';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -251,32 +249,23 @@ export default function DashboardScreen({
     onUpdateUser(updatedProfile);
   };
 
-  const handleResetSampleData = () => {
+  const handleClearAllData = async () => {
+    const emptyCategories = { expense: [], income: [] };
+    setTransactions([]);
+    saveTransactions([]);
+    setCustomCategories(emptyCategories);
+    saveCustomCategories(emptyCategories);
+    setSyncError('');
+
     if (isCloudMode && profile.id) {
-      const fresh = createSampleTransactions(
-        profile.primaryCurrency,
-        profile.secondaryCurrency
-      );
-      setTransactions(fresh);
-      saveTransactions(fresh);
-      setSelectedMonth('2026-12');
-      setSyncError('');
-      replaceCloudTransactionsWithSamples(fresh, profile.id).then(
-        ({ error }) => {
-          if (error) {
-            setSyncError(`Failed to save sample data to cloud: ${error.message}`);
-          }
-        }
-      );
-      return;
+      const { error } = await clearAllCloudUserData(profile.id);
+      if (error) {
+        setSyncError(`Failed to clear cloud data: ${error.message}`);
+        return { error };
+      }
     }
 
-    const fresh = resetSampleTransactions(
-      profile.primaryCurrency,
-      profile.secondaryCurrency
-    );
-    setTransactions(fresh);
-    setSelectedMonth('2026-12');
+    return { error: null };
   };
 
   const navButtonClass = (tabKey) =>
@@ -387,7 +376,7 @@ export default function DashboardScreen({
               transactions={transactions}
               customCategories={customCategories}
               onUpdateCurrencies={handleUpdateCurrencies}
-              onResetSampleData={handleResetSampleData}
+              onClearAllData={handleClearAllData}
               onLogout={onLogout}
             />
           </div>

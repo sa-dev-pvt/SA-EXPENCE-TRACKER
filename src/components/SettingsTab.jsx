@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   Cloud,
   Coins,
   FileSpreadsheet,
   FileText,
+  Loader2,
   LogOut,
   Mail,
-  RotateCcw,
+  Trash2,
   User,
+  X,
 } from 'lucide-react';
 import {
   OTHER_CURRENCIES,
@@ -65,14 +68,27 @@ export default function SettingsTab({
   transactions,
   customCategories,
   onUpdateCurrencies,
-  onResetSampleData,
+  onClearAllData,
   onLogout,
 }) {
   const [exportScope, setExportScope] = useState('month');
   const [exportCurrency, setExportCurrency] = useState('both');
   const [currencySaved, setCurrencySaved] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
-  const [resetSuccess, setResetSuccess] = useState(false);
+  const [isClearModalOpen, setIsClearModalOpen] = useState(false);
+  const [isClearing, setIsClearing] = useState(false);
+  const [clearSuccess, setClearSuccess] = useState(false);
+
+  useEffect(() => {
+    if (!isClearModalOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !isClearing) {
+        setIsClearModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isClearModalOpen, isClearing]);
 
   const handlePrimaryChange = (code) => {
     onUpdateCurrencies(code, user.secondaryCurrency);
@@ -116,10 +132,15 @@ export default function SettingsTab({
     setTimeout(() => setExportStatus(''), 3000);
   };
 
-  const handleReset = () => {
-    onResetSampleData();
-    setResetSuccess(true);
-    setTimeout(() => setResetSuccess(false), 2500);
+  const handleConfirmClearAll = async () => {
+    setIsClearing(true);
+    const res = await onClearAllData();
+    setIsClearing(false);
+    setIsClearModalOpen(false);
+    if (!res?.error) {
+      setClearSuccess(true);
+      setTimeout(() => setClearSuccess(false), 3000);
+    }
   };
 
   return (
@@ -130,7 +151,7 @@ export default function SettingsTab({
             Settings
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Account profile, currencies & financial exports
+            Account profile, currencies &amp; financial exports
           </p>
         </div>
 
@@ -306,27 +327,27 @@ export default function SettingsTab({
         )}
       </section>
 
-      {/* Reset & Logout Actions */}
+      {/* Clear All Data & Logout Actions */}
       <div className="space-y-3 pt-1">
         <button
           type="button"
-          onClick={handleReset}
-          className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:border-emerald-500/50 hover:bg-slate-50 active:scale-[0.99] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          onClick={() => setIsClearModalOpen(true)}
+          className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl border border-rose-200 bg-white px-4 text-sm font-semibold text-rose-600 transition hover:border-rose-300 hover:bg-rose-50/70 active:scale-[0.99] dark:border-rose-900/60 dark:bg-slate-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
         >
-          {resetSuccess ? (
+          {clearSuccess ? (
             <>
               <Check
                 className="h-4 w-4 text-[#059669] dark:text-emerald-400"
                 aria-hidden="true"
               />
               <span className="text-[#059669] dark:text-emerald-400">
-                Sample Data Restored!
+                All Data Cleared!
               </span>
             </>
           ) : (
             <>
-              <RotateCcw className="h-4 w-4" aria-hidden="true" />
-              <span>Reset / Load Sample Data</span>
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>Clear All Data</span>
             </>
           )}
         </button>
@@ -340,6 +361,73 @@ export default function SettingsTab({
           <span>Logout</span>
         </button>
       </div>
+
+      {/* Clear All Data Confirmation Modal */}
+      {isClearModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-data-modal-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 p-4 backdrop-blur-xs sm:items-center"
+          onClick={() => {
+            if (!isClearing) setIsClearModalOpen(false);
+          }}
+        >
+          <div
+            className="animate-screen-enter relative w-full max-w-sm rounded-3xl border border-slate-200 bg-white p-6 text-center shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              disabled={isClearing}
+              onClick={() => setIsClearModalOpen(false)}
+              aria-label="Close confirmation modal"
+              className="absolute top-4 right-4 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 disabled:opacity-50 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
+              <AlertTriangle className="h-7 w-7" aria-hidden="true" />
+            </div>
+
+            <h3
+              id="clear-data-modal-title"
+              className="mt-4 text-base font-bold text-slate-900 dark:text-white"
+            >
+              Clear All Data
+            </h3>
+
+            <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+              Are you sure you want to permanently delete all your expenses,
+              income, and categories and reset everything to zero?
+            </p>
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={isClearing}
+                onClick={() => setIsClearModalOpen(false)}
+                className="flex h-11 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 transition hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={isClearing}
+                onClick={handleConfirmClearAll}
+                className="flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-rose-600 text-xs font-semibold text-white shadow-sm transition hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isClearing && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                )}
+                <span>{isClearing ? 'Clearing...' : 'Delete All'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

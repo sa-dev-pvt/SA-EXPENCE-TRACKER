@@ -322,15 +322,12 @@ function sanitizeTransaction(tx, index) {
 export function loadOrSeedTransactions(primaryCurrency, secondaryCurrency) {
   try {
     const raw = localStorage.getItem(TRANSACTIONS_STORAGE_KEY);
-    if (raw) {
+    if (raw !== null) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        const sanitized = parsed
+      if (Array.isArray(parsed)) {
+        return parsed
           .map((tx, idx) => sanitizeTransaction(tx, idx))
           .filter(Boolean);
-        if (sanitized.length > 0) {
-          return sanitized;
-        }
       }
     }
   } catch {
