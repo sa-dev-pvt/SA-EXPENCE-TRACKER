@@ -179,7 +179,7 @@ export default function HistoryTab({
   return (
     <div className="animate-screen-enter flex min-h-0 flex-1 flex-col overflow-hidden">
       {/* Top Header */}
-      <header className="shrink-0 space-y-3 border-b border-slate-100 bg-white/95 px-4 pt-3.5 pb-3 backdrop-blur-sm sm:px-5 dark:border-slate-800/80 dark:bg-slate-900/95">
+      <header className="shrink-0 space-y-3 border-b border-slate-100 bg-white/95 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 backdrop-blur-sm sm:px-5 sm:pt-3.5 dark:border-slate-800/80 dark:bg-slate-900/95">
         <div className="flex items-center justify-between gap-3">
           <div>
             <h1 className="text-base font-extrabold tracking-tight text-slate-900 dark:text-white">

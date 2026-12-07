@@ -392,9 +392,21 @@ function AppContent() {
     setScreen('login');
   };
 
+  const isDashboardScreen = !authChecking && screen === 'dashboard' && activeUser;
+
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-slate-100 transition-colors duration-200 sm:items-center sm:justify-center sm:p-6 dark:bg-slate-950">
-      <main className="flex min-h-dvh w-full flex-col overflow-hidden bg-white transition-colors duration-200 sm:min-h-0 sm:max-w-[440px] sm:rounded-3xl sm:border sm:border-slate-200/90 sm:shadow-xl sm:shadow-slate-200/70 dark:bg-slate-900 sm:dark:border-slate-800 sm:dark:shadow-black/50">
+    <div
+      className={`flex w-full flex-col bg-slate-100 transition-colors duration-200 sm:min-h-dvh sm:items-center sm:justify-center sm:p-6 dark:bg-slate-950 ${
+        isDashboardScreen
+          ? 'h-[100dvh] overflow-hidden sm:h-auto'
+          : 'min-h-dvh pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] sm:pt-6 sm:pb-6'
+      }`}
+    >
+      <main
+        className={`flex w-full flex-col overflow-hidden bg-white transition-colors duration-200 sm:h-auto sm:min-h-0 sm:max-w-[440px] sm:rounded-3xl sm:border sm:border-slate-200/90 sm:shadow-xl sm:shadow-slate-200/70 dark:bg-slate-900 sm:dark:border-slate-800 sm:dark:shadow-black/50 ${
+          isDashboardScreen ? 'h-full min-h-0' : 'min-h-dvh'
+        }`}
+      >
         {authChecking ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-20">
             <Loader2
