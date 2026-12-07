@@ -286,11 +286,85 @@ export function createSampleTransactions(
         ];
 
   return [...primaryList, ...secondaryList]
-    .map((tx) => ({
+    .map((tx, idx) => ({
       ...tx,
       id: createUuid(),
+      pocket: tx.paymentMode === 'Cash' ? 'wallet' : 'bank',
+      slot: idx < primaryList.length ? 'primary' : 'secondary',
     }))
     .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+export function resolveTransactionSlot(
+  tx,
+  primaryCurrency,
+  secondaryCurrency
+) {
+  if (tx?.slot === 'primary' || tx?.slot === 'secondary') {
+    return tx.slot;
+  }
+  if (
+    secondaryCurrency &&
+    primaryCurrency !== secondaryCurrency &&
+    tx?.currency === secondaryCurrency
+  ) {
+    return 'secondary';
+  }
+  return 'primary';
+}
+
+export function resolveTransactionPocket(tx) {
+  if (tx?.pocket === 'wallet' || tx?.pocket === 'bank') {
+    return tx.pocket;
+  }
+  if (tx?.paymentMode === 'Cash') {
+    return 'wallet';
+  }
+  return 'bank';
+}
+
+export function computePocketMetrics(items) {
+  let totalIncome = 0;
+  let totalExpense = 0;
+  let bankBalance = 0;
+  let walletBalance = 0;
+
+  for (const tx of items) {
+    const pocket = resolveTransactionPocket(tx);
+    const amount = Number(tx.amount) || 0;
+
+    if (tx.type === 'income') {
+      totalIncome += amount;
+      if (pocket === 'wallet') {
+        walletBalance += amount;
+      } else {
+        bankBalance += amount;
+      }
+    } else if (tx.type === 'expense') {
+      totalExpense += amount;
+      if (pocket === 'wallet') {
+        walletBalance -= amount;
+      } else {
+        bankBalance -= amount;
+      }
+    } else if (tx.type === 'transfer') {
+      if (tx.category === 'wallet_to_bank' || pocket === 'bank') {
+        walletBalance -= amount;
+        bankBalance += amount;
+      } else {
+        bankBalance -= amount;
+        walletBalance += amount;
+      }
+    }
+  }
+
+  return {
+    totalIncome,
+    totalExpense,
+    bankBalance,
+    walletBalance,
+    totalBalance: bankBalance + walletBalance,
+  };
 }
 
 function sanitizeTransaction(tx, index) {
@@ -302,9 +376,18 @@ function sanitizeTransaction(tx, index) {
       : '2026-12-05';
   if (!Number.isFinite(amount)) return null;
 
+  const validType =
+    tx.type === 'income' || tx.type === 'transfer' ? tx.type : 'expense';
+  const validPocket =
+    tx.pocket === 'wallet' || tx.pocket === 'bank'
+      ? tx.pocket
+      : tx.paymentMode === 'Cash'
+        ? 'wallet'
+        : 'bank';
+
   return {
     id: typeof tx.id === 'string' && tx.id ? tx.id : `tx-restored-${index}`,
-    type: tx.type === 'income' ? 'income' : 'expense',
+    type: validType,
     category: typeof tx.category === 'string' && tx.category ? tx.category : 'other',
     title: typeof tx.title === 'string' && tx.title ? tx.title : 'Transaction',
     note: typeof tx.note === 'string' ? tx.note : '',
@@ -312,6 +395,9 @@ function sanitizeTransaction(tx, index) {
       typeof tx.paymentMode === 'string' && tx.paymentMode
         ? tx.paymentMode
         : 'Card',
+    pocket: validPocket,
+    slot:
+      tx.slot === 'primary' || tx.slot === 'secondary' ? tx.slot : undefined,
     amount: Math.abs(amount),
     currency:
       typeof tx.currency === 'string' && tx.currency ? tx.currency : 'KWD',

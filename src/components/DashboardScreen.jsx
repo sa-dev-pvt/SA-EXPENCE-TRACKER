@@ -22,8 +22,10 @@ import {
   updateCloudTransaction,
 } from '../data/cloudSync';
 import {
+  computePocketMetrics,
   createUuid,
   loadOrSeedTransactions,
+  resolveTransactionSlot,
   saveTransactions,
 } from '../data/transactions';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -33,6 +35,7 @@ import DashboardHome from './DashboardHome';
 import HistoryTab from './HistoryTab';
 import SettingsTab from './SettingsTab';
 import ThemeToggle from './ThemeToggle';
+import TransferModal from './TransferModal';
 import WalletBadge from './WalletBadge';
 
 function readUserProfile(fallbackUser) {
@@ -103,6 +106,8 @@ export default function DashboardScreen({
   const [syncError, setSyncError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState(null);
+  const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
+  const [editingTransfer, setEditingTransfer] = useState(null);
 
   useEffect(() => {
     if (!isCloudMode || !profile.id) return undefined;
@@ -152,6 +157,11 @@ export default function DashboardScreen({
   };
 
   const handleOpenEditModal = (transaction) => {
+    if (transaction?.type === 'transfer') {
+      setEditingTransfer(transaction);
+      setIsTransferModalOpen(true);
+      return;
+    }
     setEditingTransaction(transaction);
     setIsModalOpen(true);
   };
@@ -159,6 +169,16 @@ export default function DashboardScreen({
   const handleCloseModal = () => {
     setIsModalOpen(false);
     setEditingTransaction(null);
+  };
+
+  const handleOpenTransferModal = () => {
+    setEditingTransfer(null);
+    setIsTransferModalOpen(true);
+  };
+
+  const handleCloseTransferModal = () => {
+    setIsTransferModalOpen(false);
+    setEditingTransfer(null);
   };
 
   const handleAddCustomCategory = (type, { name, icon }) => {
@@ -209,16 +229,21 @@ export default function DashboardScreen({
     if (txMonth !== selectedMonth) {
       setSelectedMonth(txMonth);
     }
-    if (
-      resolvedTx.currency === profile.secondaryCurrency &&
-      profile.primaryCurrency !== profile.secondaryCurrency
-    ) {
-      setActiveCurrencySlot('secondary');
-    } else if (resolvedTx.currency === profile.primaryCurrency) {
-      setActiveCurrencySlot('primary');
-    }
+    const resolvedSlot =
+      profile.currencyMode === 'single'
+        ? 'primary'
+        : resolvedTx.slot ||
+          resolveTransactionSlot(
+            resolvedTx,
+            profile.primaryCurrency,
+            profile.secondaryCurrency
+          );
+    setActiveCurrencySlot(
+      resolvedSlot === 'secondary' ? 'secondary' : 'primary'
+    );
 
     handleCloseModal();
+    handleCloseTransferModal();
 
     if (isCloudMode && profile.id) {
       setSyncError('');
@@ -238,6 +263,7 @@ export default function DashboardScreen({
     setTransactions(updated);
     saveTransactions(updated);
     handleCloseModal();
+    handleCloseTransferModal();
 
     if (isCloudMode && profile.id) {
       setSyncError('');
@@ -355,6 +381,7 @@ export default function DashboardScreen({
               transactions={transactions}
               customCategories={customCategories}
               onEditTransaction={handleOpenEditModal}
+              onOpenTransferModal={handleOpenTransferModal}
             />
           </div>
         )}
@@ -478,6 +505,63 @@ export default function DashboardScreen({
         onSave={handleSaveTransaction}
         onDelete={handleDeleteTransaction}
       />
+
+      {(() => {
+        const activeSlotCurrency =
+          effectiveCurrencySlot === 'secondary'
+            ? profile.secondaryCurrency
+            : profile.primaryCurrency;
+        const transferSlot = editingTransfer
+          ? resolveTransactionSlot(
+              editingTransfer,
+              profile.primaryCurrency,
+              profile.secondaryCurrency
+            )
+          : effectiveCurrencySlot;
+        const transferCurrency =
+          editingTransfer?.currency || activeSlotCurrency;
+        const hasSameCurrencies =
+          profile.currencyMode !== 'single' &&
+          profile.primaryCurrency === profile.secondaryCurrency;
+        const transferSlotLabel =
+          profile.currencyMode === 'single'
+            ? transferCurrency
+            : hasSameCurrencies
+              ? `${transferSlot === 'secondary' ? 'Secondary' : 'Primary'} (${transferCurrency})`
+              : transferCurrency;
+        const transferMonth = editingTransfer
+          ? editingTransfer.date.slice(0, 7)
+          : selectedMonth;
+        const transferMetrics = computePocketMetrics(
+          transactions.filter(
+            (tx) =>
+              resolveTransactionSlot(
+                tx,
+                profile.primaryCurrency,
+                profile.secondaryCurrency
+              ) === transferSlot &&
+              tx.currency === transferCurrency &&
+              tx.date.startsWith(transferMonth)
+          )
+        );
+
+        return (
+          <TransferModal
+            isOpen={isTransferModalOpen}
+            onClose={handleCloseTransferModal}
+            theme={theme}
+            onToggleTheme={onToggleTheme}
+            currency={transferCurrency}
+            slot={transferSlot}
+            slotLabel={transferSlotLabel}
+            bankBalance={transferMetrics.bankBalance}
+            walletBalance={transferMetrics.walletBalance}
+            editingTransfer={editingTransfer}
+            onSave={handleSaveTransaction}
+            onDelete={handleDeleteTransaction}
+          />
+        );
+      })()}
     </div>
   );
 }

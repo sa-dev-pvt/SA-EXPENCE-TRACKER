@@ -2,6 +2,10 @@ import { useMemo, useState } from 'react';
 import { Calendar, ReceiptText, Search, X } from 'lucide-react';
 import { resolveCategoryMeta } from '../data/categories';
 import { formatCurrencyValue } from '../data/currencies';
+import {
+  resolveTransactionPocket,
+  resolveTransactionSlot,
+} from '../data/transactions';
 import { formatGroupDateLabel, formatMonthLabel } from '../utils/dateUtils';
 import ThemeToggle from './ThemeToggle';
 import TransactionRow from './TransactionRow';
@@ -10,6 +14,13 @@ const TYPE_FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'expense', label: 'Expense' },
   { key: 'income', label: 'Income' },
+  { key: 'transfer', label: 'Transfer' },
+];
+
+const POCKET_FILTERS = [
+  { key: 'all', label: 'All Pockets' },
+  { key: 'bank', label: 'Bank' },
+  { key: 'wallet', label: 'Wallet' },
 ];
 
 const MODE_FILTERS = ['All', 'Card', 'Cash', 'Bank', 'UPI'];
@@ -25,9 +36,12 @@ export default function HistoryTab({
   onEditTransaction,
 }) {
   const isSingleMode = currencyMode === 'single';
+  const hasDuplicateCurrency =
+    !isSingleMode && primaryCurrency === secondaryCurrency;
   const [currencySlot, setCurrencySlot] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [pocketFilter, setPocketFilter] = useState('all');
   const [modeFilter, setModeFilter] = useState('All');
   const [monthFilter, setMonthFilter] = useState('all');
 
@@ -40,17 +54,33 @@ export default function HistoryTab({
     const q = searchQuery.trim().toLowerCase();
 
     return transactions.filter((tx) => {
+      const txSlot = resolveTransactionSlot(
+        tx,
+        primaryCurrency,
+        secondaryCurrency
+      );
       if (isSingleMode) {
-        if (tx.currency !== primaryCurrency) return false;
-      } else {
-        if (currencySlot === 'primary' && tx.currency !== primaryCurrency) {
+        if (txSlot !== 'primary' || tx.currency !== primaryCurrency) {
           return false;
         }
-        if (currencySlot === 'secondary' && tx.currency !== secondaryCurrency) {
+      } else {
+        if (
+          currencySlot === 'primary' &&
+          (txSlot !== 'primary' || tx.currency !== primaryCurrency)
+        ) {
+          return false;
+        }
+        if (
+          currencySlot === 'secondary' &&
+          (txSlot !== 'secondary' || tx.currency !== secondaryCurrency)
+        ) {
           return false;
         }
       }
       if (typeFilter !== 'all' && tx.type !== typeFilter) {
+        return false;
+      }
+      if (pocketFilter !== 'all' && resolveTransactionPocket(tx) !== pocketFilter) {
         return false;
       }
       if (modeFilter !== 'All' && tx.paymentMode !== modeFilter) {
@@ -66,10 +96,13 @@ export default function HistoryTab({
           tx.type,
           customCategories
         ).name.toLowerCase();
+        const pocketName =
+          resolveTransactionPocket(tx) === 'wallet' ? 'wallet by hand' : 'bank';
         const haystack = [
           tx.title,
           tx.note,
           categoryName,
+          pocketName,
           tx.paymentMode,
           tx.currency,
           String(tx.amount),
@@ -91,6 +124,7 @@ export default function HistoryTab({
     primaryCurrency,
     secondaryCurrency,
     typeFilter,
+    pocketFilter,
     modeFilter,
     monthFilter,
     searchQuery,
@@ -111,6 +145,7 @@ export default function HistoryTab({
       .map(([date, items]) => {
         const netsByCurrency = new Map();
         for (const item of items) {
+          if (item.type === 'transfer') continue;
           const prev = netsByCurrency.get(item.currency) || 0;
           const delta = item.type === 'income' ? item.amount : -item.amount;
           netsByCurrency.set(item.currency, prev + delta);
@@ -127,6 +162,7 @@ export default function HistoryTab({
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
     typeFilter !== 'all' ||
+    pocketFilter !== 'all' ||
     modeFilter !== 'All' ||
     monthFilter !== 'all' ||
     (!isSingleMode && currencySlot !== 'all');
@@ -134,6 +170,7 @@ export default function HistoryTab({
   const clearAllFilters = () => {
     setSearchQuery('');
     setTypeFilter('all');
+    setPocketFilter('all');
     setModeFilter('All');
     setMonthFilter('all');
     setCurrencySlot('all');
@@ -167,8 +204,18 @@ export default function HistoryTab({
             className="grid grid-cols-3 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
           >
             {[
-              { key: 'primary', label: primaryCurrency },
-              { key: 'secondary', label: secondaryCurrency },
+              {
+                key: 'primary',
+                label: hasDuplicateCurrency
+                  ? `Primary (${primaryCurrency})`
+                  : primaryCurrency,
+              },
+              {
+                key: 'secondary',
+                label: hasDuplicateCurrency
+                  ? `Secondary (${secondaryCurrency})`
+                  : secondaryCurrency,
+              },
               { key: 'all', label: 'All' },
             ].map((opt) => (
               <button
@@ -240,8 +287,31 @@ export default function HistoryTab({
           </div>
         </div>
 
-        {/* Horizontal Scrollable Filter Chips: Type + Payment Mode */}
+        {/* Horizontal Scrollable Filter Chips: Pocket + Type + Payment Mode */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {POCKET_FILTERS.map((item) => {
+            const active = pocketFilter === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setPocketFilter(item.key)}
+                className={`shrink-0 cursor-pointer rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
+                  active
+                    ? 'border-[#059669] bg-[#059669] text-white'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+
+          <span
+            className="mx-0.5 h-4 w-px shrink-0 bg-slate-200 dark:bg-slate-700"
+            aria-hidden="true"
+          />
+
           {TYPE_FILTERS.map((item) => {
             const active = typeFilter === item.key;
             return (

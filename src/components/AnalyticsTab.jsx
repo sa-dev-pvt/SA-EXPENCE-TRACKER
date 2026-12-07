@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { resolveCategoryMeta } from '../data/categories';
 import { formatCurrencyValue } from '../data/currencies';
+import { resolveTransactionSlot } from '../data/transactions';
 import {
   formatMonthLabel,
   formatShortMonthLabel,
@@ -99,19 +100,25 @@ export default function AnalyticsTab({
 }) {
   const [breakdownType, setBreakdownType] = useState('expense');
   const isSingleMode = currencyMode === 'single';
-
-  const activeCurrency =
+  const activeSlot =
     !isSingleMode && activeCurrencySlot === 'secondary'
-      ? secondaryCurrency
-      : primaryCurrency;
+      ? 'secondary'
+      : 'primary';
+  const activeCurrency =
+    activeSlot === 'secondary' ? secondaryCurrency : primaryCurrency;
+  const hasDuplicateCurrency =
+    !isSingleMode && primaryCurrency === secondaryCurrency;
 
   const monthTransactions = useMemo(
     () =>
       transactions.filter(
         (tx) =>
-          tx.currency === activeCurrency && tx.date.startsWith(selectedMonth)
+          resolveTransactionSlot(tx, primaryCurrency, secondaryCurrency) ===
+            activeSlot &&
+          tx.currency === activeCurrency &&
+          tx.date.startsWith(selectedMonth)
       ),
-    [transactions, activeCurrency, selectedMonth]
+    [transactions, primaryCurrency, secondaryCurrency, activeSlot, activeCurrency, selectedMonth]
   );
 
   const totalIncome = useMemo(
@@ -166,7 +173,11 @@ export default function AnalyticsTab({
     const months = getLastNMonths(selectedMonth, 6);
     const rows = months.map((ym) => {
       const monthItems = transactions.filter(
-        (tx) => tx.currency === activeCurrency && tx.date.startsWith(ym)
+        (tx) =>
+          resolveTransactionSlot(tx, primaryCurrency, secondaryCurrency) ===
+            activeSlot &&
+          tx.currency === activeCurrency &&
+          tx.date.startsWith(ym)
       );
       const income = monthItems
         .filter((tx) => tx.type === 'income')
@@ -188,7 +199,7 @@ export default function AnalyticsTab({
     );
 
     return { rows, maxVal };
-  }, [transactions, activeCurrency, selectedMonth]);
+  }, [transactions, primaryCurrency, secondaryCurrency, activeSlot, activeCurrency, selectedMonth]);
 
   return (
     <div className="animate-screen-enter flex flex-1 flex-col">
@@ -244,29 +255,33 @@ export default function AnalyticsTab({
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCurrencySlot === 'primary'}
+                aria-selected={activeSlot === 'primary'}
                 onClick={() => onSelectCurrencySlot('primary')}
-                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold tracking-wide transition ${
-                  activeCurrencySlot === 'primary'
+                className={`cursor-pointer truncate rounded-full px-3 py-1 text-xs font-bold tracking-wide transition ${
+                  activeSlot === 'primary'
                     ? 'bg-[#059669] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
-                {primaryCurrency}
+                {hasDuplicateCurrency
+                  ? `Primary (${primaryCurrency})`
+                  : primaryCurrency}
               </button>
 
               <button
                 type="button"
                 role="tab"
-                aria-selected={activeCurrencySlot === 'secondary'}
+                aria-selected={activeSlot === 'secondary'}
                 onClick={() => onSelectCurrencySlot('secondary')}
-                className={`cursor-pointer rounded-full px-3 py-1 text-xs font-bold tracking-wide transition ${
-                  activeCurrencySlot === 'secondary'
+                className={`cursor-pointer truncate rounded-full px-3 py-1 text-xs font-bold tracking-wide transition ${
+                  activeSlot === 'secondary'
                     ? 'bg-[#059669] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                 }`}
               >
-                {secondaryCurrency}
+                {hasDuplicateCurrency
+                  ? `Secondary (${secondaryCurrency})`
+                  : secondaryCurrency}
               </button>
             </div>
           )}

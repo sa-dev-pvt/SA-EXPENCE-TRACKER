@@ -1,9 +1,34 @@
 import { supabase } from '../lib/supabase';
 
+const FULL_SELECT_COLS =
+  'id, user_id, type, amount, currency, category, title, note, date, payment_mode, pocket, slot';
+const LEGACY_SELECT_COLS =
+  'id, user_id, type, amount, currency, category, title, note, date, payment_mode';
+
+function isMissingColumnError(error) {
+  if (!error) return false;
+  const code = String(error.code || '');
+  const msg = String(error.message || '').toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    msg.includes('pocket') ||
+    msg.includes('slot') ||
+    msg.includes('column')
+  );
+}
+
 function mapDbTransactionToApp(row) {
+  const validType =
+    row.type === 'income' || row.type === 'transfer' ? row.type : 'expense';
+  const validPocket =
+    row.pocket === 'wallet' || row.pocket === 'bank' ? row.pocket : 'bank';
+  const validSlot =
+    row.slot === 'primary' || row.slot === 'secondary' ? row.slot : 'primary';
+
   return {
     id: row.id,
-    type: row.type === 'income' ? 'income' : 'expense',
+    type: validType,
     amount: Number(row.amount) || 0,
     currency: row.currency || 'KWD',
     category: row.category || 'other',
@@ -11,11 +36,13 @@ function mapDbTransactionToApp(row) {
     note: row.note || '',
     date: row.date,
     paymentMode: row.payment_mode || 'Card',
+    pocket: validPocket,
+    slot: validSlot,
   };
 }
 
-function mapAppTransactionToDb(tx, userId) {
-  return {
+function mapAppTransactionToDb(tx, userId, includeExtendedCols = true) {
+  const base = {
     id: tx.id,
     user_id: userId,
     type: tx.type,
@@ -27,6 +54,13 @@ function mapAppTransactionToDb(tx, userId) {
     date: tx.date,
     payment_mode: tx.paymentMode || 'Card',
   };
+
+  if (includeExtendedCols) {
+    base.pocket = tx.pocket === 'wallet' ? 'wallet' : 'bank';
+    base.slot = tx.slot === 'secondary' ? 'secondary' : 'primary';
+  }
+
+  return base;
 }
 
 function getCategoryBadgeClass(type) {
@@ -38,36 +72,69 @@ function getCategoryBadgeClass(type) {
 export async function fetchCloudTransactions(userId) {
   if (!supabase || !userId) return { data: null, error: null };
 
-  const { data, error } = await supabase
+  const primaryRes = await supabase
     .from('transactions')
-    .select(
-      'id, user_id, type, amount, currency, category, title, note, date, payment_mode'
-    )
+    .select(FULL_SELECT_COLS)
     .eq('user_id', userId)
     .order('date', { ascending: false });
 
-  if (error) return { data: null, error };
-  return {
-    data: (data || []).map(mapDbTransactionToApp),
-    error: null,
-  };
+  if (!primaryRes.error) {
+    return {
+      data: (primaryRes.data || []).map(mapDbTransactionToApp),
+      error: null,
+    };
+  }
+
+  if (isMissingColumnError(primaryRes.error)) {
+    const fallbackRes = await supabase
+      .from('transactions')
+      .select(LEGACY_SELECT_COLS)
+      .eq('user_id', userId)
+      .order('date', { ascending: false });
+
+    if (fallbackRes.error) return { data: null, error: fallbackRes.error };
+    return {
+      data: (fallbackRes.data || []).map(mapDbTransactionToApp),
+      error: null,
+    };
+  }
+
+  return { data: null, error: primaryRes.error };
 }
 
 export async function insertCloudTransaction(tx, userId) {
   if (!supabase || !userId) return { error: null };
-  const payload = mapAppTransactionToDb(tx, userId);
+  const payload = mapAppTransactionToDb(tx, userId, true);
   const { error } = await supabase.from('transactions').insert(payload);
+
+  if (error && isMissingColumnError(error)) {
+    const legacyPayload = mapAppTransactionToDb(tx, userId, false);
+    const retry = await supabase.from('transactions').insert(legacyPayload);
+    return { error: retry.error };
+  }
+
   return { error };
 }
 
 export async function updateCloudTransaction(tx, userId) {
   if (!supabase || !userId) return { error: null };
-  const payload = mapAppTransactionToDb(tx, userId);
+  const payload = mapAppTransactionToDb(tx, userId, true);
   const { error } = await supabase
     .from('transactions')
     .update(payload)
     .eq('id', tx.id)
     .eq('user_id', userId);
+
+  if (error && isMissingColumnError(error)) {
+    const legacyPayload = mapAppTransactionToDb(tx, userId, false);
+    const retry = await supabase
+      .from('transactions')
+      .update(legacyPayload)
+      .eq('id', tx.id)
+      .eq('user_id', userId);
+    return { error: retry.error };
+  }
+
   return { error };
 }
 

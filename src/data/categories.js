@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   Award,
   Briefcase,
   Building2,
@@ -27,6 +28,7 @@ import {
 export const CUSTOM_CATEGORIES_STORAGE_KEY = 'sa_expence_custom_categories';
 
 export const ICON_REGISTRY = {
+  ArrowLeftRight,
   Utensils,
   ShoppingCart,
   Car,
@@ -195,6 +197,20 @@ const LEGACY_CATEGORY_ALIASES = {
     badgeClass:
       'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
   },
+  bank_to_wallet: {
+    id: 'bank_to_wallet',
+    name: 'Bank -> Wallet',
+    icon: 'ArrowLeftRight',
+    badgeClass:
+      'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
+  },
+  wallet_to_bank: {
+    id: 'wallet_to_bank',
+    name: 'Wallet -> Bank',
+    icon: 'ArrowLeftRight',
+    badgeClass:
+      'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
+  },
 };
 
 export function loadCustomCategories() {
@@ -233,6 +249,15 @@ export function getCategoriesForType(type, customCategories) {
 }
 
 export function resolveCategoryMeta(categoryId, type, customCategories) {
+  if (type === 'transfer') {
+    const transferAlias =
+      LEGACY_CATEGORY_ALIASES[categoryId] || LEGACY_CATEGORY_ALIASES.bank_to_wallet;
+    return {
+      ...transferAlias,
+      IconComponent: ICON_REGISTRY[transferAlias.icon] || ArrowLeftRight,
+    };
+  }
+
   const list = getCategoriesForType(type, customCategories);
   const found = list.find((c) => c.id === categoryId);
   if (found) {

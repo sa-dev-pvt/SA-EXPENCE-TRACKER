@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Calendar, Check, Plus, Trash2, X } from 'lucide-react';
+import { Calendar, Check, Landmark, Plus, Trash2, Wallet, X } from 'lucide-react';
 import {
   CURATED_CUSTOM_ICONS,
   ICON_REGISTRY,
@@ -8,6 +8,10 @@ import {
   resolveCategoryMeta,
 } from '../data/categories';
 import { getCurrencyDecimals } from '../data/currencies';
+import {
+  resolveTransactionPocket,
+  resolveTransactionSlot,
+} from '../data/transactions';
 import { getTodayIsoDate } from '../utils/dateUtils';
 import ThemeToggle from './ThemeToggle';
 
@@ -43,16 +47,20 @@ function TransactionSheetContent({
   const isEditing = Boolean(editingTransaction);
   const isSingleMode = currencyMode === 'single';
 
-  const initialType = editingTransaction?.type || 'expense';
+  const initialType = editingTransaction?.type === 'income' ? 'income' : 'expense';
   const initialCurrencySlot = editingTransaction
-    ? editingTransaction.currency === secondaryCurrency &&
-      primaryCurrency !== secondaryCurrency
-      ? 'secondary'
-      : 'primary'
+    ? resolveTransactionSlot(
+        editingTransaction,
+        primaryCurrency,
+        secondaryCurrency
+      )
     : defaultCurrencySlot;
 
   const [type, setType] = useState(initialType);
   const [currencySlot, setCurrencySlot] = useState(initialCurrencySlot);
+  const [pocket, setPocket] = useState(() =>
+    editingTransaction ? resolveTransactionPocket(editingTransaction) : 'bank'
+  );
   const [amountInput, setAmountInput] = useState(() => {
     if (!editingTransaction) return '';
     const dec = getCurrencyDecimals(editingTransaction.currency);
@@ -161,6 +169,8 @@ function TransactionSheetContent({
       title: trimmedNote || selectedCategory.name,
       note: trimmedNote ? selectedCategory.name : '',
       paymentMode,
+      pocket,
+      slot: isSingleMode ? 'primary' : currencySlot,
       amount: roundedAmount,
       currency: activeCurrency,
       date,
@@ -265,7 +275,9 @@ function TransactionSheetContent({
                         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                     }`}
                   >
-                    {primaryCurrency}
+                    {primaryCurrency === secondaryCurrency
+                      ? `Primary (${primaryCurrency})`
+                      : primaryCurrency}
                   </button>
                   <button
                     type="button"
@@ -276,7 +288,9 @@ function TransactionSheetContent({
                         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
                     }`}
                   >
-                    {secondaryCurrency}
+                    {primaryCurrency === secondaryCurrency
+                      ? `Secondary (${secondaryCurrency})`
+                      : secondaryCurrency}
                   </button>
                 </div>
               )}
@@ -441,6 +455,47 @@ function TransactionSheetContent({
                 </button>
               </div>
             )}
+          </div>
+
+          {/* Pocket Toggle: Bank (default) vs Wallet (By Hand) */}
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+              Pocket
+            </span>
+            <div
+              role="radiogroup"
+              aria-label="Pocket"
+              className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-1 dark:border-slate-700 dark:bg-slate-800/70"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={pocket === 'bank'}
+                onClick={() => setPocket('bank')}
+                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition ${
+                  pocket === 'bank'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Bank</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={pocket === 'wallet'}
+                onClick={() => setPocket('wallet')}
+                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition ${
+                  pocket === 'wallet'
+                    ? 'bg-[#059669] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                }`}
+              >
+                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Wallet (By Hand)</span>
+              </button>
+            </div>
           </div>
 
           {/* Date & Payment Mode Side-by-Side */}

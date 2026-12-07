@@ -1,0 +1,400 @@
+import { useEffect, useState } from 'react';
+import {
+  ArrowLeftRight,
+  Calendar,
+  Landmark,
+  Trash2,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { formatCurrencyValue, getCurrencyDecimals } from '../data/currencies';
+import { getTodayIsoDate } from '../utils/dateUtils';
+import ThemeToggle from './ThemeToggle';
+
+function TransferSheetContent({
+  theme,
+  onToggleTheme,
+  currency,
+  slot,
+  slotLabel,
+  bankBalance,
+  walletBalance,
+  editingTransfer,
+  onSave,
+  onDelete,
+  onClose,
+}) {
+  const isEditing = Boolean(editingTransfer);
+  const initialDirection =
+    editingTransfer?.category === 'wallet_to_bank'
+      ? 'wallet_to_bank'
+      : 'bank_to_wallet';
+
+  const [direction, setDirection] = useState(initialDirection);
+  const [amountInput, setAmountInput] = useState(() => {
+    if (!editingTransfer) return '';
+    const dec = getCurrencyDecimals(editingTransfer.currency);
+    return dec === 0
+      ? String(Math.round(editingTransfer.amount))
+      : editingTransfer.amount.toFixed(dec);
+  });
+  const [date, setDate] = useState(
+    () => editingTransfer?.date || getTodayIsoDate()
+  );
+  const [noteInput, setNoteInput] = useState(() => {
+    if (!editingTransfer) return '';
+    const defaultTitles = new Set([
+      'ATM Withdrawal / Cash',
+      'Cash Deposit to Bank',
+      'Bank -> Wallet',
+      'Wallet -> Bank',
+    ]);
+    return defaultTitles.has(editingTransfer.title)
+      ? ''
+      : editingTransfer.title;
+  });
+  const [error, setError] = useState('');
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+
+  const decimals = getCurrencyDecimals(currency);
+  const stepValue = decimals === 0 ? '1' : `0.${'0'.repeat(decimals - 1)}1`;
+  const amountPlaceholder = decimals === 0 ? '0' : `0.${'0'.repeat(decimals)}`;
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    setError('');
+
+    const parsedAmount = Number.parseFloat(amountInput);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      setError('Please enter a valid transfer amount greater than 0.');
+      return;
+    }
+
+    if (!date) {
+      setError('Please select a valid date.');
+      return;
+    }
+
+    const roundedAmount =
+      decimals === 0
+        ? Math.round(parsedAmount)
+        : Number(parsedAmount.toFixed(decimals));
+
+    const defaultTitle =
+      direction === 'bank_to_wallet'
+        ? 'ATM Withdrawal / Cash'
+        : 'Cash Deposit to Bank';
+
+    onSave({
+      id: editingTransfer?.id || null,
+      type: 'transfer',
+      category: direction,
+      title: noteInput.trim() || defaultTitle,
+      note:
+        direction === 'bank_to_wallet'
+          ? 'Bank -> Wallet (By Hand)'
+          : 'Wallet (By Hand) -> Bank',
+      paymentMode: 'Transfer',
+      pocket: direction === 'bank_to_wallet' ? 'wallet' : 'bank',
+      slot: editingTransfer?.slot || slot,
+      amount: roundedAmount,
+      currency,
+      date,
+    });
+  };
+
+  return (
+    <div
+      className="animate-screen-enter relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[min(820px,calc(100dvh-3rem))] sm:max-w-[440px] sm:rounded-3xl dark:border-slate-800 dark:bg-slate-900"
+      onClick={(e) => e.stopPropagation()}
+    >
+      {/* Top Sheet Header */}
+      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close transfer modal"
+          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+
+        <h2
+          id="transfer-modal-title"
+          className="text-base font-bold tracking-tight text-slate-900 dark:text-white"
+        >
+          {isEditing ? 'Edit Pocket Transfer' : 'Bank <-> Wallet Transfer'}
+        </h2>
+
+        <ThemeToggle theme={theme} onToggle={onToggleTheme} />
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="flex flex-1 flex-col overflow-y-auto px-4 pt-4 pb-5 sm:px-5"
+      >
+        <div className="space-y-4">
+          {/* Current Pocket Balances */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/50">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <Landmark className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
+                <span>Bank ({slotLabel})</span>
+              </div>
+              <p className="mt-1 truncate text-sm font-bold text-slate-900 tabular-nums dark:text-white">
+                {bankBalance < 0 ? '-' : ''}
+                {formatCurrencyValue(bankBalance, currency)}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/50">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <Wallet className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+                <span>Wallet (By Hand)</span>
+              </div>
+              <p className="mt-1 truncate text-sm font-bold text-slate-900 tabular-nums dark:text-white">
+                {walletBalance < 0 ? '-' : ''}
+                {formatCurrencyValue(walletBalance, currency)}
+              </p>
+            </div>
+          </div>
+
+          {/* Direction Selector */}
+          <div>
+            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+              Transfer Direction
+            </span>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setDirection('bank_to_wallet')}
+                className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border px-3 py-2.5 text-center transition ${
+                  direction === 'bank_to_wallet'
+                    ? 'border-[#059669] bg-emerald-50/80 text-[#059669] ring-1 ring-[#059669]/30 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
+                    : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                  <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                  <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-semibold">
+                  Bank to Wallet
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setDirection('wallet_to_bank')}
+                className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border px-3 py-2.5 text-center transition ${
+                  direction === 'wallet_to_bank'
+                    ? 'border-[#059669] bg-emerald-50/80 text-[#059669] ring-1 ring-[#059669]/30 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
+                    : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                  <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                  <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <span className="text-[11px] font-semibold">
+                  Wallet to Bank
+                </span>
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Internal pocket transfers update Bank &amp; Wallet balances without
+              counting as Income or Expense.
+            </p>
+          </div>
+
+          {/* Amount Input */}
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="transfer-amount"
+                className="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
+              >
+                Transfer Amount
+              </label>
+              <span className="inline-flex items-center rounded-full bg-[#059669] px-3 py-1 text-[11px] font-bold text-white">
+                {currency}
+              </span>
+            </div>
+
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-lg font-bold text-slate-400 dark:text-slate-500">
+                {currency}
+              </span>
+              <input
+                id="transfer-amount"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step={stepValue}
+                placeholder={amountPlaceholder}
+                value={amountInput}
+                onChange={(e) => setAmountInput(e.target.value)}
+                required
+                className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-slate-900 placeholder-slate-300 focus:outline-none tabular-nums dark:text-white dark:placeholder-slate-600"
+              />
+            </div>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300"
+            >
+              {error}
+            </div>
+          )}
+
+          {/* Date & Optional Note */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="transfer-date"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
+              >
+                Date
+              </label>
+              <div className="relative">
+                <Calendar
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
+                  aria-hidden="true"
+                />
+                <input
+                  id="transfer-date"
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  required
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pr-3 pl-9 text-sm font-medium text-slate-900 focus:border-[#059669] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:focus:bg-slate-800"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="transfer-note"
+                className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
+              >
+                Note (Optional)
+              </label>
+              <input
+                id="transfer-note"
+                type="text"
+                placeholder={
+                  direction === 'bank_to_wallet'
+                    ? 'ATM Withdrawal...'
+                    : 'Cash Deposit...'
+                }
+                value={noteInput}
+                onChange={(e) => setNoteInput(e.target.value)}
+                maxLength={60}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-500 dark:focus:bg-slate-800"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-5 space-y-2.5 pt-2">
+          <button
+            type="submit"
+            className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#059669] px-5 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-[0.99]"
+          >
+            <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+            <span>
+              {isEditing ? 'Update Transfer' : 'Confirm Transfer'}
+            </span>
+          </button>
+
+          {isEditing && !confirmingDelete && (
+            <button
+              type="button"
+              onClick={() => setConfirmingDelete(true)}
+              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-rose-200 bg-rose-50 text-sm font-semibold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400"
+            >
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              <span>Delete Transfer</span>
+            </button>
+          )}
+
+          {isEditing && confirmingDelete && (
+            <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50/80 p-2 dark:border-rose-900/60 dark:bg-rose-950/40">
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(false)}
+                className="h-10 flex-1 cursor-pointer rounded-xl bg-white text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(editingTransfer.id)}
+                className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-600 text-xs font-semibold text-white transition hover:bg-rose-700"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Confirm Delete</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+export default function TransferModal({
+  isOpen,
+  onClose,
+  theme,
+  onToggleTheme,
+  currency,
+  slot,
+  slotLabel,
+  bankBalance,
+  walletBalance,
+  editingTransfer,
+  onSave,
+  onDelete,
+}) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
+  if (!isOpen) return null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="transfer-modal-title"
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-xs sm:items-center sm:p-4"
+      onClick={onClose}
+    >
+      <TransferSheetContent
+        key={editingTransfer ? editingTransfer.id : `new-transfer-${slot}`}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        currency={editingTransfer?.currency || currency}
+        slot={editingTransfer?.slot || slot}
+        slotLabel={slotLabel}
+        bankBalance={bankBalance}
+        walletBalance={walletBalance}
+        editingTransfer={editingTransfer}
+        onSave={onSave}
+        onDelete={onDelete}
+        onClose={onClose}
+      />
+    </div>
+  );
+}

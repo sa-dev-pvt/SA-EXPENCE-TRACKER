@@ -1,5 +1,7 @@
+import { Landmark, Wallet } from 'lucide-react';
 import { resolveCategoryMeta } from '../data/categories';
 import { formatCurrencyValue } from '../data/currencies';
+import { resolveTransactionPocket } from '../data/transactions';
 import { formatDisplayDate } from '../utils/dateUtils';
 
 const MODE_BADGE_STYLES = {
@@ -7,6 +9,8 @@ const MODE_BADGE_STYLES = {
   Bank: 'bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60',
   Cash: 'bg-amber-50 text-amber-700 border-amber-200/80 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60',
   UPI: 'bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-950/50 dark:text-violet-300 dark:border-violet-800/60',
+  Transfer:
+    'bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/60',
 };
 
 export default function TransactionRow({
@@ -17,6 +21,8 @@ export default function TransactionRow({
   const { type, category, title, note, paymentMode, amount, currency, date } =
     transaction;
   const isIncome = type === 'income';
+  const isTransfer = type === 'transfer';
+  const pocket = resolveTransactionPocket(transaction);
   const categoryMeta = resolveCategoryMeta(category, type, customCategories);
   const CategoryIcon = categoryMeta.IconComponent;
   const modeStyle =
@@ -40,15 +46,35 @@ export default function TransactionRow({
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
             {title}
           </p>
-          <span
-            className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${modeStyle}`}
-          >
-            {paymentMode}
-          </span>
+
+          {!isTransfer && (
+            <span
+              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${
+                pocket === 'wallet'
+                  ? 'border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300'
+                  : 'border-sky-200/80 bg-sky-50 text-sky-700 dark:border-sky-800/60 dark:bg-sky-950/50 dark:text-sky-300'
+              }`}
+            >
+              {pocket === 'wallet' ? (
+                <Wallet className="h-2.5 w-2.5" aria-hidden="true" />
+              ) : (
+                <Landmark className="h-2.5 w-2.5" aria-hidden="true" />
+              )}
+              {pocket === 'wallet' ? 'Wallet' : 'Bank'}
+            </span>
+          )}
+
+          {paymentMode && paymentMode !== 'Bank' && (
+            <span
+              className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${modeStyle}`}
+            >
+              {paymentMode}
+            </span>
+          )}
         </div>
         <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
           {subtitle}
@@ -58,12 +84,15 @@ export default function TransactionRow({
       <div className="shrink-0 text-right">
         <p
           className={`text-sm font-bold tabular-nums ${
-            isIncome
-              ? 'text-[#059669] dark:text-emerald-400'
-              : 'text-rose-500 dark:text-rose-400'
+            isTransfer
+              ? 'text-sky-600 dark:text-sky-400'
+              : isIncome
+                ? 'text-[#059669] dark:text-emerald-400'
+                : 'text-rose-500 dark:text-rose-400'
           }`}
         >
-          {isIncome ? '+' : '-'} {formatCurrencyValue(amount, currency)}
+          {isTransfer ? '⇄' : isIncome ? '+' : '-'}{' '}
+          {formatCurrencyValue(amount, currency)}
         </p>
       </div>
     </button>

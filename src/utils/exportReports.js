@@ -8,6 +8,11 @@ import {
   getCurrencyName,
 } from '../data/currencies';
 import {
+  computePocketMetrics,
+  resolveTransactionPocket,
+  resolveTransactionSlot,
+} from '../data/transactions';
+import {
   formatDisplayDate,
   formatMonthLabel,
   getTodayIsoDate,
@@ -23,14 +28,62 @@ function getCurrencySectionTitle(code) {
   return `${getCurrencyName(code)} (${code})`;
 }
 
-function getTargetCurrencies({
+function getSectionDescriptors({
   transactions,
   currencyFilter,
   primaryCurrency,
   secondaryCurrency,
+  currencyMode,
 }) {
+  const isDualSameCurrency =
+    currencyMode !== 'single' && primaryCurrency === secondaryCurrency;
+
+  if (currencyFilter === 'primary') {
+    return [
+      {
+        slot: 'primary',
+        currency: primaryCurrency,
+        title: `Primary - ${getCurrencySectionTitle(primaryCurrency)}`,
+      },
+    ];
+  }
+
+  if (currencyFilter === 'secondary') {
+    return [
+      {
+        slot: 'secondary',
+        currency: secondaryCurrency,
+        title: `Secondary - ${getCurrencySectionTitle(secondaryCurrency)}`,
+      },
+    ];
+  }
+
+  if (
+    isDualSameCurrency &&
+    (currencyFilter === 'all' || currencyFilter === primaryCurrency)
+  ) {
+    return [
+      {
+        slot: 'primary',
+        currency: primaryCurrency,
+        title: `Primary - ${getCurrencySectionTitle(primaryCurrency)}`,
+      },
+      {
+        slot: 'secondary',
+        currency: secondaryCurrency,
+        title: `Secondary - ${getCurrencySectionTitle(secondaryCurrency)}`,
+      },
+    ];
+  }
+
   if (currencyFilter !== 'all') {
-    return [currencyFilter];
+    return [
+      {
+        slot: null,
+        currency: currencyFilter,
+        title: getCurrencySectionTitle(currencyFilter),
+      },
+    ];
   }
 
   const ordered = [];
@@ -53,11 +106,19 @@ function getTargetCurrencies({
     addCode(tx.currency);
   }
 
-  return ordered;
+  return ordered.map((code) => ({
+    slot: null,
+    currency: code,
+    title: getCurrencySectionTitle(code),
+  }));
 }
 
 function buildCurrencySectionData({
+  slot,
   currency,
+  title,
+  primaryCurrency,
+  secondaryCurrency,
   transactions,
   customCategories,
   scope,
@@ -66,22 +127,26 @@ function buildCurrencySectionData({
   const rows = transactions
     .filter((tx) => {
       if (tx.currency !== currency) return false;
+      if (
+        slot &&
+        resolveTransactionSlot(tx, primaryCurrency, secondaryCurrency) !== slot
+      ) {
+        return false;
+      }
       if (scope === 'month' && !tx.date.startsWith(selectedMonth)) return false;
       return true;
     })
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const totalIncome = rows
-    .filter((tx) => tx.type === 'income')
-    .reduce((sum, tx) => sum + tx.amount, 0);
+  const {
+    totalIncome,
+    totalExpense,
+    bankBalance,
+    walletBalance,
+    totalBalance: netBalance,
+  } = computePocketMetrics(rows);
 
-  const totalExpense = rows
-    .filter((tx) => tx.type === 'expense')
-    .reduce((sum, tx) => sum + tx.amount, 0);
-
-  const netBalance = totalIncome - totalExpense;
-
-  // Category-wise expense breakdown
+  // Category-wise expense breakdown (transfers are excluded)
   const expenseMap = new Map();
   for (const tx of rows) {
     if (tx.type !== 'expense') continue;
@@ -104,11 +169,14 @@ function buildCurrencySectionData({
     }));
 
   return {
+    slot,
     currency,
-    title: getCurrencySectionTitle(currency),
+    title,
     rows,
     totalIncome,
     totalExpense,
+    bankBalance,
+    walletBalance,
     netBalance,
     categoryBreakdown,
   };
@@ -127,22 +195,53 @@ function buildExportSections({
       ? transactions.filter((tx) => tx.date.startsWith(selectedMonth))
       : transactions;
 
-  const targetCurrencies = getTargetCurrencies({
+  const descriptors = getSectionDescriptors({
     transactions: scopeTransactions,
     currencyFilter,
     primaryCurrency: user.primaryCurrency,
     secondaryCurrency: user.secondaryCurrency,
+    currencyMode: user.currencyMode,
   });
 
-  return targetCurrencies.map((currency) =>
+  return descriptors.map((desc) =>
     buildCurrencySectionData({
-      currency,
+      slot: desc.slot,
+      currency: desc.currency,
+      title: desc.title,
+      primaryCurrency: user.primaryCurrency,
+      secondaryCurrency: user.secondaryCurrency,
       transactions,
       customCategories,
       scope,
       selectedMonth,
     })
   );
+}
+
+function getExportPocketLabel(tx) {
+  if (tx.type === 'transfer') {
+    return tx.category === 'wallet_to_bank' ? 'Wallet -> Bank' : 'Bank -> Wallet';
+  }
+  return resolveTransactionPocket(tx) === 'wallet' ? 'Wallet' : 'Bank';
+}
+
+function getExportTypeLabel(tx) {
+  if (tx.type === 'income') return 'Income';
+  if (tx.type === 'transfer') return 'Transfer';
+  return 'Expense';
+}
+
+function buildExportFilename(user, currencyFilter, ext) {
+  if (currencyFilter === 'primary') {
+    return `SA-Expense-Primary-${user.primaryCurrency}.${ext}`;
+  }
+  if (currencyFilter === 'secondary') {
+    return `SA-Expense-Secondary-${user.secondaryCurrency}.${ext}`;
+  }
+  if (currencyFilter !== 'all') {
+    return `SA-Expense-${currencyFilter}.${ext}`;
+  }
+  return `SA-Expense-Report.${ext}`;
 }
 
 function formatTransactionNote(tx, customCategories) {
@@ -186,10 +285,25 @@ export function exportTransactionsToExcel({
   for (const section of sections) {
     summarySheetRows.push(
       [`=== ${section.title} ===`],
-      ['Total Income', 'Total Expense', 'Net Balance', 'Transactions'],
+      [
+        'Total Income',
+        'Total Expense',
+        'Bank Balance',
+        'Wallet (By Hand)',
+        'Net Balance',
+        'Transactions',
+      ],
       [
         `${section.currency} ${formatAmount(section.totalIncome, section.currency)}`,
         `${section.currency} ${formatAmount(section.totalExpense, section.currency)}`,
+        `${section.bankBalance < 0 ? '-' : ''}${section.currency} ${formatAmount(
+          section.bankBalance,
+          section.currency
+        )}`,
+        `${section.walletBalance < 0 ? '-' : ''}${section.currency} ${formatAmount(
+          section.walletBalance,
+          section.currency
+        )}`,
         `${section.netBalance < 0 ? '-' : ''}${section.currency} ${formatAmount(
           section.netBalance,
           section.currency
@@ -220,13 +334,15 @@ export function exportTransactionsToExcel({
   const summarySheet = XLSX.utils.aoa_to_sheet(summarySheetRows);
   summarySheet['!cols'] = [
     { wch: 28 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 20 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 14 },
   ];
   XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary & Categories');
 
-  // Separate Transaction Worksheet per Currency
+  // Separate Transaction Worksheet per Currency / Slot
   let totalExportedRows = 0;
   for (const section of sections) {
     totalExportedRows += section.rows.length;
@@ -236,7 +352,16 @@ export function exportTransactionsToExcel({
       [`Account Holder: ${user.name} (${user.email})`],
       [`Report Period: ${scopeLabel} | Generated: ${generatedLabel}`],
       [],
-      ['Date', 'Type', 'Category', 'Note', 'Payment Mode', 'Currency', 'Amount'],
+      [
+        'Date',
+        'Type',
+        'Category',
+        'Note',
+        'Pocket',
+        'Mode',
+        'Currency',
+        'Amount',
+      ],
     ];
 
     if (section.rows.length > 0) {
@@ -244,12 +369,13 @@ export function exportTransactionsToExcel({
         const cat = resolveCategoryMeta(tx.category, tx.type, customCategories);
         txSheetRows.push([
           tx.date,
-          tx.type === 'income' ? 'Income' : 'Expense',
+          getExportTypeLabel(tx),
           cat.name,
           formatTransactionNote(tx, customCategories),
+          getExportPocketLabel(tx),
           tx.paymentMode,
           tx.currency,
-          tx.type === 'income' ? tx.amount : -tx.amount,
+          tx.type === 'expense' ? -tx.amount : tx.amount,
         ]);
       }
     } else {
@@ -259,6 +385,7 @@ export function exportTransactionsToExcel({
         '—',
         `No ${section.currency} transactions recorded for ${scopeLabel}`,
         '—',
+        '—',
         section.currency,
         0,
       ]);
@@ -266,10 +393,12 @@ export function exportTransactionsToExcel({
 
     txSheetRows.push(
       [],
-      [`${section.title} Totals`, '', '', '', '', '', ''],
-      ['Total Income', section.totalIncome, '', '', '', '', ''],
-      ['Total Expense', section.totalExpense, '', '', '', '', ''],
-      ['Net Balance', section.netBalance, '', '', '', '', '']
+      [`${section.title} Totals`, '', '', '', '', '', '', ''],
+      ['Total Income', section.totalIncome, '', '', '', '', '', ''],
+      ['Total Expense', section.totalExpense, '', '', '', '', '', ''],
+      ['Bank Balance', section.bankBalance, '', '', '', '', '', ''],
+      ['Wallet (By Hand)', section.walletBalance, '', '', '', '', '', ''],
+      ['Net Balance', section.netBalance, '', '', '', '', '', '']
     );
 
     const txSheet = XLSX.utils.aoa_to_sheet(txSheetRows);
@@ -278,6 +407,7 @@ export function exportTransactionsToExcel({
       { wch: 12 },
       { wch: 18 },
       { wch: 30 },
+      { wch: 16 },
       { wch: 14 },
       { wch: 11 },
       { wch: 16 },
@@ -288,10 +418,7 @@ export function exportTransactionsToExcel({
     XLSX.utils.book_append_sheet(workbook, txSheet, safeSheetName);
   }
 
-  const filename =
-    currencyFilter !== 'all'
-      ? `SA-Expense-${currencyFilter}.xlsx`
-      : 'SA-Expense-Report.xlsx';
+  const filename = buildExportFilename(user, currencyFilter, 'xlsx');
 
   XLSX.writeFile(workbook, filename);
   return { count: totalExportedRows, filename };
@@ -452,7 +579,11 @@ export function exportTransactionsToPdf({
   const filterLabel =
     currencyFilter === 'all'
       ? 'All (Separated)'
-      : `${currencyFilter} Only`;
+      : currencyFilter === 'primary'
+        ? `Primary (${user.primaryCurrency})`
+        : currencyFilter === 'secondary'
+          ? `Secondary (${user.secondaryCurrency})`
+          : `${currencyFilter} Only`;
 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -579,20 +710,24 @@ export function exportTransactionsToPdf({
 
     autoTable(doc, {
       startY: currentY,
-      head: [['Date', 'Type', 'Category', 'Note', 'Mode', 'Currency', 'Amount']],
+      head: [['Date', 'Type', 'Category', 'Note', 'Pocket', 'Currency', 'Amount']],
       body: section.rows.map((tx) => {
         const cat = resolveCategoryMeta(tx.category, tx.type, customCategories);
+        const amountStr =
+          tx.type === 'income'
+            ? `+ ${formatAmount(tx.amount, tx.currency)}`
+            : tx.type === 'transfer'
+              ? formatAmount(tx.amount, tx.currency)
+              : `- ${formatAmount(tx.amount, tx.currency)}`;
+
         return [
           formatDisplayDate(tx.date),
-          tx.type === 'income' ? 'Income' : 'Expense',
+          getExportTypeLabel(tx),
           cat.name,
           formatTransactionNote(tx, customCategories),
-          tx.paymentMode,
+          getExportPocketLabel(tx),
           tx.currency,
-          `${tx.type === 'income' ? '+' : '-'} ${formatAmount(
-            tx.amount,
-            tx.currency
-          )}`,
+          amountStr,
         ];
       }),
       theme: 'striped',
@@ -633,10 +768,7 @@ export function exportTransactionsToPdf({
     );
   }
 
-  const filename =
-    currencyFilter !== 'all'
-      ? `SA-Expense-${currencyFilter}.pdf`
-      : 'SA-Expense-Report.pdf';
+  const filename = buildExportFilename(user, currencyFilter, 'pdf');
 
   doc.save(filename);
   return { count: totalExportedRows, filename };

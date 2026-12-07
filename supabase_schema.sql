@@ -1,10 +1,10 @@
--- Run this SQL in your Supabase SQL Editor for SA EXPENCE TRACKER
+-- Run this SQL in your Supabase SQL Editor for SA Expence Tracker
 
 -- 1. Transactions table
 create table if not exists public.transactions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
-  type text not null check (type in ('income', 'expense')),
+  type text not null check (type in ('income', 'expense', 'transfer')),
   amount numeric not null check (amount >= 0),
   currency text not null,
   category text not null,
@@ -12,8 +12,24 @@ create table if not exists public.transactions (
   note text not null default '',
   date date not null,
   payment_mode text not null default 'Card',
+  pocket text not null default 'bank' check (pocket in ('bank', 'wallet')),
+  slot text not null default 'primary' check (slot in ('primary', 'secondary')),
   created_at timestamptz not null default now()
 );
+
+-- Safe migrations for existing installations:
+alter table public.transactions
+  add column if not exists pocket text not null default 'bank';
+
+alter table public.transactions
+  add column if not exists slot text not null default 'primary';
+
+alter table public.transactions
+  drop constraint if exists transactions_type_check;
+
+alter table public.transactions
+  add constraint transactions_type_check
+  check (type in ('income', 'expense', 'transfer'));
 
 create index if not exists transactions_user_date_idx
   on public.transactions (user_id, date desc);

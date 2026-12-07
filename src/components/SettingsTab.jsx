@@ -72,22 +72,37 @@ export default function SettingsTab({
   onLogout,
 }) {
   const isSingleMode = user.currencyMode === 'single';
+  const hasSameDualCurrencies =
+    !isSingleMode && user.primaryCurrency === user.secondaryCurrency;
   const distinctTxCurrencies = Array.from(
     new Set(transactions.map((tx) => tx.currency).filter(Boolean))
   );
   const showExportCurrencyFilter =
     !isSingleMode || distinctTxCurrencies.length > 1;
 
-  const filterCodes = (() => {
+  const filterOptions = (() => {
+    if (hasSameDualCurrencies) {
+      return [
+        { key: 'all', label: 'All (Separated)' },
+        { key: 'primary', label: `Primary (${user.primaryCurrency})` },
+        { key: 'secondary', label: `Secondary (${user.secondaryCurrency})` },
+      ];
+    }
+
     const set = new Set([
       user.primaryCurrency,
       user.secondaryCurrency,
       ...distinctTxCurrencies,
     ]);
-    if (set.has('INR') && set.has('KWD')) {
-      return ['INR', 'KWD'];
-    }
-    return Array.from(set).slice(0, 2);
+    const codes =
+      set.has('INR') && set.has('KWD')
+        ? ['INR', 'KWD']
+        : Array.from(set).slice(0, 2);
+
+    return [
+      { key: 'all', label: 'All (Separated)' },
+      ...codes.map((code) => ({ key: code, label: `${code} Only` })),
+    ];
   })();
 
   const [exportScope, setExportScope] = useState('month');
@@ -129,10 +144,11 @@ export default function SettingsTab({
     showSavedBadge();
   };
 
-  const activeExportFilter =
-    exportCurrency === 'all' || filterCodes.includes(exportCurrency)
-      ? exportCurrency
-      : 'all';
+  const activeExportFilter = filterOptions.some(
+    (opt) => opt.key === exportCurrency
+  )
+    ? exportCurrency
+    : 'all';
 
   const resolvedExportFilter = showExportCurrencyFilter
     ? activeExportFilter
@@ -352,13 +368,7 @@ export default function SettingsTab({
               Currency Filter
             </span>
             <div className="grid grid-cols-3 gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
-              {[
-                { key: 'all', label: 'All (Separated)' },
-                ...filterCodes.map((code) => ({
-                  key: code,
-                  label: `${code} Only`,
-                })),
-              ].map((opt) => (
+              {filterOptions.map((opt) => (
                 <button
                   key={opt.key}
                   type="button"
