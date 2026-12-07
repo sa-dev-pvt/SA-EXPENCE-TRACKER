@@ -141,6 +141,10 @@ function buildCurrencySectionData({
   const {
     totalIncome,
     totalExpense,
+    bankIncome,
+    bankExpense,
+    walletIncome,
+    walletExpense,
     bankBalance,
     walletBalance,
     totalBalance: netBalance,
@@ -175,6 +179,10 @@ function buildCurrencySectionData({
     rows,
     totalIncome,
     totalExpense,
+    bankIncome,
+    bankExpense,
+    walletIncome,
+    walletExpense,
     bankBalance,
     walletBalance,
     netBalance,
@@ -220,9 +228,41 @@ function buildExportSections({
 
 function getExportPocketLabel(tx) {
   if (tx.type === 'transfer') {
-    return tx.category === 'wallet_to_bank' ? 'Wallet -> Bank' : 'Bank -> Wallet';
+    return tx.category === 'wallet_to_bank'
+      ? 'Transfer: Wallet -> Bank'
+      : 'Transfer: Bank -> Wallet';
   }
-  return resolveTransactionPocket(tx) === 'wallet' ? 'Wallet' : 'Bank';
+  return resolveTransactionPocket(tx) === 'wallet'
+    ? 'Wallet (By Hand)'
+    : 'Bank';
+}
+
+function formatSignedCurrencyLabel(amount, currency) {
+  return `${amount < 0 ? '-' : ''}${currency} ${formatAmount(amount, currency)}`;
+}
+
+function buildPocketBreakdownRows(section) {
+  return [
+    ['Pocket', 'Total Income', 'Total Expense', 'Net Balance'],
+    [
+      'Bank',
+      formatSignedCurrencyLabel(section.bankIncome, section.currency),
+      formatSignedCurrencyLabel(section.bankExpense, section.currency),
+      formatSignedCurrencyLabel(section.bankBalance, section.currency),
+    ],
+    [
+      'Wallet (By Hand)',
+      formatSignedCurrencyLabel(section.walletIncome, section.currency),
+      formatSignedCurrencyLabel(section.walletExpense, section.currency),
+      formatSignedCurrencyLabel(section.walletBalance, section.currency),
+    ],
+    [
+      'Combined Total (Bank + Wallet)',
+      formatSignedCurrencyLabel(section.totalIncome, section.currency),
+      formatSignedCurrencyLabel(section.totalExpense, section.currency),
+      formatSignedCurrencyLabel(section.netBalance, section.currency),
+    ],
+  ];
 }
 
 function getExportTypeLabel(tx) {
@@ -284,31 +324,10 @@ export function exportTransactionsToExcel({
 
   for (const section of sections) {
     summarySheetRows.push(
-      [`=== ${section.title} ===`],
+      [`=== ${section.title} (${section.rows.length} entries) ===`],
+      ...buildPocketBreakdownRows(section),
       [
-        'Total Income',
-        'Total Expense',
-        'Bank Balance',
-        'Wallet (By Hand)',
-        'Net Balance',
-        'Transactions',
-      ],
-      [
-        `${section.currency} ${formatAmount(section.totalIncome, section.currency)}`,
-        `${section.currency} ${formatAmount(section.totalExpense, section.currency)}`,
-        `${section.bankBalance < 0 ? '-' : ''}${section.currency} ${formatAmount(
-          section.bankBalance,
-          section.currency
-        )}`,
-        `${section.walletBalance < 0 ? '-' : ''}${section.currency} ${formatAmount(
-          section.walletBalance,
-          section.currency
-        )}`,
-        `${section.netBalance < 0 ? '-' : ''}${section.currency} ${formatAmount(
-          section.netBalance,
-          section.currency
-        )}`,
-        section.rows.length,
+        'Note: Internal Bank <-> Wallet transfers are excluded from Total Income and Total Expense.',
       ],
       [],
       [`Expense Category Breakdown (${section.currency})`],
@@ -333,12 +352,10 @@ export function exportTransactionsToExcel({
 
   const summarySheet = XLSX.utils.aoa_to_sheet(summarySheetRows);
   summarySheet['!cols'] = [
-    { wch: 28 },
-    { wch: 18 },
-    { wch: 18 },
-    { wch: 18 },
-    { wch: 18 },
-    { wch: 14 },
+    { wch: 30 },
+    { wch: 20 },
+    { wch: 20 },
+    { wch: 20 },
   ];
   XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary & Categories');
 
@@ -351,6 +368,12 @@ export function exportTransactionsToExcel({
       [`SA EXPENCE TRACKER - ${section.title}`],
       [`Account Holder: ${user.name} (${user.email})`],
       [`Report Period: ${scopeLabel} | Generated: ${generatedLabel}`],
+      [],
+      [`Pocket Summary Breakdown (${section.currency})`],
+      ...buildPocketBreakdownRows(section),
+      [
+        'Note: Internal Bank <-> Wallet transfers are excluded from Total Income and Total Expense.',
+      ],
       [],
       [
         'Date',
@@ -393,22 +416,26 @@ export function exportTransactionsToExcel({
 
     txSheetRows.push(
       [],
-      [`${section.title} Totals`, '', '', '', '', '', '', ''],
-      ['Total Income', section.totalIncome, '', '', '', '', '', ''],
-      ['Total Expense', section.totalExpense, '', '', '', '', '', ''],
-      ['Bank Balance', section.bankBalance, '', '', '', '', '', ''],
-      ['Wallet (By Hand)', section.walletBalance, '', '', '', '', '', ''],
-      ['Net Balance', section.netBalance, '', '', '', '', '', '']
+      [`${section.title} Reconciled Totals`, '', '', '', '', '', '', ''],
+      ['Total Bank Income', section.bankIncome, '', '', '', '', '', ''],
+      ['Total Bank Expense', section.bankExpense, '', '', '', '', '', ''],
+      ['Net Bank Balance', section.bankBalance, '', '', '', '', '', ''],
+      ['Total Wallet Income', section.walletIncome, '', '', '', '', '', ''],
+      ['Total Wallet Expense', section.walletExpense, '', '', '', '', '', ''],
+      ['Net Wallet (By Hand) Balance', section.walletBalance, '', '', '', '', '', ''],
+      ['Combined Total Income', section.totalIncome, '', '', '', '', '', ''],
+      ['Combined Total Expense', section.totalExpense, '', '', '', '', '', ''],
+      ['Net Combined Balance', section.netBalance, '', '', '', '', '', '']
     );
 
     const txSheet = XLSX.utils.aoa_to_sheet(txSheetRows);
     txSheet['!cols'] = [
-      { wch: 14 },
-      { wch: 12 },
+      { wch: 32 },
       { wch: 18 },
+      { wch: 20 },
       { wch: 30 },
-      { wch: 16 },
-      { wch: 14 },
+      { wch: 25 },
+      { wch: 12 },
       { wch: 11 },
       { wch: 16 },
     ];
@@ -605,6 +632,88 @@ export function exportTransactionsToPdf({
     currentY = drawSectionBanner(doc, currentY, section);
     currentY = drawKpiSummaryRow(doc, currentY, section);
 
+    // Pocket Summary Breakdown Table (Bank vs Wallet vs Combined Total)
+    currentY = ensureSpace(doc, currentY, 108);
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9.5);
+    doc.text(
+      `Pocket Balance Breakdown (${section.currency})`,
+      40,
+      currentY
+    );
+    currentY += 6;
+
+    autoTable(doc, {
+      startY: currentY,
+      head: [['Pocket', 'Total Income', 'Total Expense', 'Net Balance']],
+      body: [
+        [
+          'Bank',
+          `+ ${formatCurrencyValue(section.bankIncome, section.currency)}`,
+          `- ${formatCurrencyValue(section.bankExpense, section.currency)}`,
+          `${section.bankBalance < 0 ? '-' : ''}${formatCurrencyValue(
+            section.bankBalance,
+            section.currency
+          )}`,
+        ],
+        [
+          'Wallet (By Hand)',
+          `+ ${formatCurrencyValue(section.walletIncome, section.currency)}`,
+          `- ${formatCurrencyValue(section.walletExpense, section.currency)}`,
+          `${section.walletBalance < 0 ? '-' : ''}${formatCurrencyValue(
+            section.walletBalance,
+            section.currency
+          )}`,
+        ],
+        [
+          'Combined Total (Bank + Wallet)',
+          `+ ${formatCurrencyValue(section.totalIncome, section.currency)}`,
+          `- ${formatCurrencyValue(section.totalExpense, section.currency)}`,
+          `${section.netBalance < 0 ? '-' : ''}${formatCurrencyValue(
+            section.netBalance,
+            section.currency
+          )}`,
+        ],
+      ],
+      theme: 'grid',
+      rowPageBreak: 'avoid',
+      headStyles: {
+        fillColor: [15, 23, 42],
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 8,
+      },
+      bodyStyles: {
+        fontSize: 8.2,
+        textColor: [30, 41, 59],
+      },
+      columnStyles: {
+        0: { cellWidth: 185, fontStyle: 'bold' },
+        1: { cellWidth: 110, halign: 'right', textColor: [5, 150, 105] },
+        2: { cellWidth: 110, halign: 'right', textColor: [225, 29, 72] },
+        3: { cellWidth: 110, halign: 'right', fontStyle: 'bold' },
+      },
+      didParseCell: (hookData) => {
+        if (hookData.section === 'body' && hookData.row.index === 2) {
+          hookData.cell.styles.fillColor = [236, 253, 245];
+          hookData.cell.styles.fontStyle = 'bold';
+        }
+      },
+      margin: { left: 40, right: 40, bottom: 44 },
+    });
+
+    currentY = doc.lastAutoTable.finalY + 10;
+    doc.setTextColor(100, 116, 139);
+    doc.setFont('helvetica', 'italic');
+    doc.setFontSize(7.5);
+    doc.text(
+      'Note: Internal Bank <-> Wallet transfers move balances between pockets and are excluded from Total Income and Total Expense.',
+      40,
+      currentY
+    );
+    currentY += 14;
+
     if (section.rows.length === 0) {
       currentY = ensureSpace(doc, currentY, 54);
       doc.setFillColor(248, 250, 252);
@@ -737,14 +846,24 @@ export function exportTransactionsToPdf({
         fillColor: [15, 23, 42],
         textColor: [255, 255, 255],
         fontStyle: 'bold',
-        fontSize: 8.5,
+        fontSize: 8,
+        cellPadding: 4.5,
       },
       bodyStyles: {
-        fontSize: 8.2,
+        fontSize: 7.8,
         textColor: [30, 41, 59],
+        cellPadding: 4.5,
+        overflow: 'linebreak',
+        valign: 'middle',
       },
       columnStyles: {
-        6: { halign: 'right', fontStyle: 'bold' },
+        0: { cellWidth: 64 },
+        1: { cellWidth: 48 },
+        2: { cellWidth: 74 },
+        3: { cellWidth: 108 },
+        4: { cellWidth: 95 },
+        5: { cellWidth: 44, halign: 'center' },
+        6: { cellWidth: 82, halign: 'right', fontStyle: 'bold' },
       },
       margin: { left: 40, right: 40, bottom: 44 },
     });

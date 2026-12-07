@@ -327,6 +327,10 @@ export function resolveTransactionPocket(tx) {
 export function computePocketMetrics(items) {
   let totalIncome = 0;
   let totalExpense = 0;
+  let bankIncome = 0;
+  let bankExpense = 0;
+  let walletIncome = 0;
+  let walletExpense = 0;
   let bankBalance = 0;
   let walletBalance = 0;
 
@@ -337,15 +341,19 @@ export function computePocketMetrics(items) {
     if (tx.type === 'income') {
       totalIncome += amount;
       if (pocket === 'wallet') {
+        walletIncome += amount;
         walletBalance += amount;
       } else {
+        bankIncome += amount;
         bankBalance += amount;
       }
     } else if (tx.type === 'expense') {
       totalExpense += amount;
       if (pocket === 'wallet') {
+        walletExpense += amount;
         walletBalance -= amount;
       } else {
+        bankExpense += amount;
         bankBalance -= amount;
       }
     } else if (tx.type === 'transfer') {
@@ -362,6 +370,10 @@ export function computePocketMetrics(items) {
   return {
     totalIncome,
     totalExpense,
+    bankIncome,
+    bankExpense,
+    walletIncome,
+    walletExpense,
     bankBalance,
     walletBalance,
     totalBalance: bankBalance + walletBalance,
