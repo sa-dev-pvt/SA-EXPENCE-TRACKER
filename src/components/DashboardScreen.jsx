@@ -98,6 +98,7 @@ export default function DashboardScreen({
   user,
   onUpdateUser,
   onLogout,
+  onOpenPrivacyPolicy,
 }) {
   const profile = readUserProfile(user);
   const isCloudMode = Boolean(isSupabaseConfigured && profile.id);
@@ -913,6 +914,7 @@ export default function DashboardScreen({
               onUpdateCurrencyPreferences={handleUpdateCurrencyPreferences}
               onClearAllData={handleClearAllData}
               onLogout={onLogout}
+              onOpenPrivacyPolicy={onOpenPrivacyPolicy}
             />
           </div>
         )}

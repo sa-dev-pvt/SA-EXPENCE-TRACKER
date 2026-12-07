@@ -69,6 +69,7 @@ export default function SignUpScreen({
   onBackToLogin,
   onVerificationRequired,
   onSuccess,
+  onOpenPrivacyPolicy,
 }) {
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -394,6 +395,20 @@ export default function SignUpScreen({
           >
             Login
           </button>
+        </p>
+        <p className="mt-3 text-center">
+          <a
+            href="/privacy"
+            onClick={(e) => {
+              if (onOpenPrivacyPolicy) {
+                e.preventDefault();
+                onOpenPrivacyPolicy();
+              }
+            }}
+            className="text-xs font-medium text-slate-400 underline-offset-2 transition hover:text-[#059669] hover:underline dark:text-slate-500 dark:hover:text-emerald-400"
+          >
+            Privacy Policy
+          </a>
         </p>
       </div>
     </div>

@@ -23,6 +23,7 @@ export default function LoginScreen({
   onRecoveryVerified,
   initialEmail = '',
   initialRemember = false,
+  onOpenPrivacyPolicy,
 }) {
   const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState('');
@@ -522,6 +523,20 @@ export default function LoginScreen({
               >
                 Sign Up
               </button>
+            </p>
+            <p className="mt-3 text-center">
+              <a
+                href="/privacy"
+                onClick={(e) => {
+                  if (onOpenPrivacyPolicy) {
+                    e.preventDefault();
+                    onOpenPrivacyPolicy();
+                  }
+                }}
+                className="text-xs font-medium text-slate-400 underline-offset-2 transition hover:text-[#059669] hover:underline dark:text-slate-500 dark:hover:text-emerald-400"
+              >
+                Privacy Policy
+              </a>
             </p>
           </>
         )}

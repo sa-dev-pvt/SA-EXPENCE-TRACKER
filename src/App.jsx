@@ -2,6 +2,7 @@ import { Component, useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import DashboardScreen from './components/DashboardScreen';
 import LoginScreen from './components/LoginScreen';
+import PrivacyPolicyScreen from './components/PrivacyPolicyScreen';
 import ResetPasswordScreen from './components/ResetPasswordScreen';
 import SignUpScreen from './components/SignUpScreen';
 import VerifyEmailScreen from './components/VerifyEmailScreen';
@@ -197,9 +198,15 @@ function isBrowserOffline() {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
+function isPrivacyPath() {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname.replace(/\/+$/, '') === '/privacy';
+}
+
 function AppContent() {
   const initialCachedUser = getCachedBootUser();
   const [theme, setTheme] = useState(getInitialTheme);
+  const [showPrivacyRoute, setShowPrivacyRoute] = useState(() => isPrivacyPath());
   const [authChecking, setAuthChecking] = useState(
     () => isSupabaseConfigured && !initialCachedUser
   );
@@ -475,7 +482,30 @@ function AppContent() {
     setScreen('login');
   };
 
-  const isDashboardScreen = !authChecking && screen === 'dashboard' && activeUser;
+  useEffect(() => {
+    const handlePopState = () => {
+      setShowPrivacyRoute(isPrivacyPath());
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const openPrivacyPolicy = () => {
+    if (window.location.pathname !== '/privacy') {
+      window.history.pushState({ privacy: true }, '', '/privacy');
+    }
+    setShowPrivacyRoute(true);
+  };
+
+  const closePrivacyPolicy = () => {
+    if (isPrivacyPath()) {
+      window.history.pushState(null, '', '/');
+    }
+    setShowPrivacyRoute(false);
+  };
+
+  const isDashboardScreen =
+    !showPrivacyRoute && !authChecking && screen === 'dashboard' && activeUser;
 
   return (
     <div
@@ -490,7 +520,13 @@ function AppContent() {
           isDashboardScreen ? 'h-full min-h-0' : 'min-h-dvh'
         }`}
       >
-        {authChecking ? (
+        {showPrivacyRoute ? (
+          <PrivacyPolicyScreen
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onBackToApp={closePrivacyPolicy}
+          />
+        ) : authChecking ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-20">
             <Loader2
               className="h-8 w-8 animate-spin text-[#059669]"
@@ -529,6 +565,7 @@ function AppContent() {
                 }}
                 initialEmail={rememberedEmail}
                 initialRemember={Boolean(rememberedEmail)}
+                onOpenPrivacyPolicy={openPrivacyPolicy}
               />
             )}
 
@@ -539,6 +576,7 @@ function AppContent() {
                 onBackToLogin={() => setScreen('login')}
                 onVerificationRequired={handleVerificationRequired}
                 onSuccess={handleSignUpSuccess}
+                onOpenPrivacyPolicy={openPrivacyPolicy}
               />
             )}
 
@@ -591,6 +629,7 @@ function AppContent() {
                 user={activeUser}
                 onUpdateUser={handleUpdateUser}
                 onLogout={handleLogout}
+                onOpenPrivacyPolicy={openPrivacyPolicy}
               />
             )}
           </>

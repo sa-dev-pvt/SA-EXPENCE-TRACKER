@@ -70,6 +70,7 @@ export default function SettingsTab({
   onUpdateCurrencyPreferences,
   onClearAllData,
   onLogout,
+  onOpenPrivacyPolicy,
 }) {
   const isSingleMode = user.currencyMode === 'single';
   const hasSameDualCurrencies =
@@ -460,6 +461,18 @@ export default function SettingsTab({
         <p className="mt-0.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
           Powered by SA Dev
         </p>
+        <a
+          href="/privacy"
+          onClick={(e) => {
+            if (onOpenPrivacyPolicy) {
+              e.preventDefault();
+              onOpenPrivacyPolicy();
+            }
+          }}
+          className="mt-1 inline-block text-[11px] font-medium text-slate-400 underline-offset-2 transition hover:text-[#059669] hover:underline dark:text-slate-500 dark:hover:text-emerald-400"
+        >
+          Privacy Policy
+        </a>
       </footer>
 
       {/* Clear All Data Confirmation Modal */}
