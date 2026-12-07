@@ -29,6 +29,7 @@ export default function DashboardHome({
   customCategories,
   onEditTransaction,
   onOpenTransferModal,
+  onViewAllTransactions,
 }) {
   const isSingleMode = currencyMode === 'single';
   const activeSlot =
@@ -66,24 +67,26 @@ export default function DashboardHome({
   const formatSignedCurrency = (val) =>
     `${val < 0 ? '-' : ''}${formatCurrencyValue(val, activeCurrency)}`;
 
+  const recentTransactions = filteredTransactions.slice(0, 3);
+
   return (
-    <div className="animate-screen-enter space-y-5 px-4 pt-3 pb-6 sm:px-5">
+    <div className="animate-screen-enter space-y-2.5 px-3.5 pt-2 pb-3 sm:space-y-4 sm:px-5 sm:pt-3 sm:pb-6">
       {/* Month/Year Selector Pill + Dual-Currency Switcher */}
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2 sm:gap-2.5">
         <div className="flex items-center justify-center">
-          <div className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 p-1 dark:border-slate-700/80 dark:bg-slate-800/80">
+          <div className="inline-flex items-center gap-0.5 rounded-full border border-slate-200 bg-slate-50 p-0.5 sm:gap-1 sm:p-1 dark:border-slate-700/80 dark:bg-slate-800/80">
             <button
               type="button"
               onClick={() => onChangeMonth(shiftMonth(selectedMonth, -1))}
               aria-label="Previous month"
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 sm:h-7 sm:w-7 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
             >
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
             </button>
 
-            <span className="inline-flex min-w-[104px] items-center justify-center gap-1.5 px-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+            <span className="inline-flex min-w-[96px] items-center justify-center gap-1.5 px-1.5 text-[11px] font-semibold text-slate-700 sm:min-w-[104px] sm:px-2 sm:text-xs dark:text-slate-200">
               <Calendar
-                className="h-3.5 w-3.5 text-[#059669] dark:text-emerald-400"
+                className="h-3 w-3 text-[#059669] sm:h-3.5 sm:w-3.5 dark:text-emerald-400"
                 aria-hidden="true"
               />
               {formatMonthLabel(selectedMonth)}
@@ -93,9 +96,9 @@ export default function DashboardHome({
               type="button"
               onClick={() => onChangeMonth(shiftMonth(selectedMonth, 1))}
               aria-label="Next month"
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
+              className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-white hover:text-slate-900 sm:h-7 sm:w-7 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-white"
             >
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -105,14 +108,14 @@ export default function DashboardHome({
           <div
             role="tablist"
             aria-label="Currency Switcher"
-            className="grid grid-cols-2 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
+            className="grid grid-cols-2 rounded-full border border-slate-200 bg-slate-100 p-0.5 sm:p-1 dark:border-slate-700/80 dark:bg-slate-800/90"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeSlot === 'primary'}
               onClick={() => onSelectCurrencySlot('primary')}
-              className={`cursor-pointer truncate rounded-full px-2 py-2 text-xs font-bold tracking-wide transition-all duration-200 ${
+              className={`cursor-pointer truncate rounded-full px-2 py-1.5 text-xs font-bold tracking-wide transition-all duration-200 sm:py-2 ${
                 activeSlot === 'primary'
                   ? 'bg-[#059669] text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -126,7 +129,7 @@ export default function DashboardHome({
               role="tab"
               aria-selected={activeSlot === 'secondary'}
               onClick={() => onSelectCurrencySlot('secondary')}
-              className={`cursor-pointer truncate rounded-full px-2 py-2 text-xs font-bold tracking-wide transition-all duration-200 ${
+              className={`cursor-pointer truncate rounded-full px-2 py-1.5 text-xs font-bold tracking-wide transition-all duration-200 sm:py-2 ${
                 activeSlot === 'secondary'
                   ? 'bg-[#059669] text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -139,16 +142,16 @@ export default function DashboardHome({
       </div>
 
       {/* Prominent Total Balance Card + Bank / Wallet Sub-Balances + Income/Expense */}
-      <section aria-label="Account Balance Summary" className="space-y-3">
-        <div className="relative overflow-hidden rounded-3xl bg-[#059669] p-5 text-white shadow-lg shadow-emerald-600/25 dark:shadow-emerald-950/60">
-          <div className="pointer-events-none absolute -top-10 -right-10 h-32 w-32 rounded-full bg-white/10" />
-          <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-emerald-400/15" />
+      <section aria-label="Account Balance Summary" className="space-y-2 sm:space-y-3">
+        <div className="relative overflow-hidden rounded-2xl bg-[#059669] p-3.5 text-white shadow-lg shadow-emerald-600/25 sm:rounded-3xl sm:p-5 dark:shadow-emerald-950/60">
+          <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/10 sm:h-32 sm:w-32" />
+          <div className="pointer-events-none absolute -bottom-12 -left-8 h-24 w-24 rounded-full bg-emerald-400/15 sm:h-28 sm:w-28" />
 
           <div className="relative flex items-center justify-between gap-2">
-            <span className="text-xs font-medium tracking-wide text-emerald-100 uppercase">
+            <span className="text-[11px] font-medium tracking-wide text-emerald-100 uppercase sm:text-xs">
               Total Balance (Bank + Wallet)
             </span>
-            <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+            <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white sm:px-2.5 sm:text-[11px]">
               {hasDuplicateCurrency
                 ? `${activeSlot === 'secondary' ? 'Slot 2' : 'Slot 1'} • `
                 : ''}
@@ -156,12 +159,12 @@ export default function DashboardHome({
             </span>
           </div>
 
-          <p className="relative mt-2 text-3xl font-extrabold tracking-tight tabular-nums">
+          <p className="relative mt-1 text-2xl font-extrabold tracking-tight tabular-nums sm:mt-2 sm:text-3xl">
             {formatSignedCurrency(totalBalance)}
           </p>
 
-          <div className="relative mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-emerald-100/90">
+          <div className="relative mt-2 flex flex-wrap items-center justify-between gap-2 sm:mt-3">
+            <p className="text-[11px] text-emerald-100/90 sm:text-xs">
               {filteredTransactions.length}{' '}
               {filteredTransactions.length === 1
                 ? 'transaction'
@@ -172,101 +175,112 @@ export default function DashboardHome({
             <button
               type="button"
               onClick={onOpenTransferModal}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 text-[11px] font-semibold text-white backdrop-blur-xs transition hover:bg-white/25 active:scale-[0.98]"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold text-white backdrop-blur-xs transition hover:bg-white/25 active:scale-[0.98] sm:gap-1.5 sm:px-3 sm:py-1.5"
             >
-              <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowLeftRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               <span>Transfer (Bank ↔ Wallet)</span>
             </button>
           </div>
         </div>
 
         {/* Two Built-in Pockets: Bank & Wallet (By Hand) */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-800/70">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <div className="rounded-xl border border-slate-200/80 bg-white px-3 py-2 shadow-2xs sm:rounded-2xl sm:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <span className="text-[11px] font-semibold text-slate-600 sm:text-xs dark:text-slate-300">
                 Bank
               </span>
-              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
-                <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-sky-50 text-sky-600 sm:h-7 sm:w-7 sm:rounded-xl dark:bg-sky-950/60 dark:text-sky-400">
+                <Landmark className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <p className="mt-2 truncate text-base font-extrabold text-slate-900 tabular-nums dark:text-white">
+            <p className="mt-1 truncate text-sm font-extrabold text-slate-900 tabular-nums sm:mt-2 sm:text-base dark:text-white">
               {formatSignedCurrency(bankBalance)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-2xs dark:border-slate-800 dark:bg-slate-800/70">
+          <div className="rounded-xl border border-slate-200/80 bg-white px-3 py-2 shadow-2xs sm:rounded-2xl sm:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
             <div className="flex items-center justify-between">
-              <span className="truncate text-xs font-semibold text-slate-600 dark:text-slate-300">
+              <span className="truncate text-[11px] font-semibold text-slate-600 sm:text-xs dark:text-slate-300">
                 Wallet (By Hand)
               </span>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400">
-                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 sm:h-7 sm:w-7 sm:rounded-xl dark:bg-amber-950/60 dark:text-amber-400">
+                <Wallet className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <p className="mt-2 truncate text-base font-extrabold text-slate-900 tabular-nums dark:text-white">
+            <p className="mt-1 truncate text-sm font-extrabold text-slate-900 tabular-nums sm:mt-2 sm:text-base dark:text-white">
               {formatSignedCurrency(walletBalance)}
             </p>
           </div>
         </div>
 
         {/* Income & Expense Side-by-Side Cards */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 sm:rounded-2xl sm:p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-medium text-slate-500 sm:text-xs dark:text-slate-400">
                 Total Income
               </span>
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-[#059669] dark:bg-emerald-950 dark:text-emerald-400">
-                <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[#059669] sm:h-6 sm:w-6 dark:bg-emerald-950 dark:text-emerald-400">
+                <ArrowUpRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <p className="mt-2 truncate text-base font-bold text-[#059669] tabular-nums dark:text-emerald-400">
+            <p className="mt-1 truncate text-sm font-bold text-[#059669] tabular-nums sm:mt-2 sm:text-base dark:text-emerald-400">
               + {formatCurrencyValue(totalIncome, activeCurrency)}
             </p>
           </div>
 
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
+          <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2 sm:rounded-2xl sm:p-3.5 dark:border-slate-800 dark:bg-slate-800/50">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="text-[11px] font-medium text-slate-500 sm:text-xs dark:text-slate-400">
                 Total Expense
               </span>
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-rose-100 text-rose-500 dark:bg-rose-950 dark:text-rose-400">
-                <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-100 text-rose-500 sm:h-6 sm:w-6 dark:bg-rose-950 dark:text-rose-400">
+                <ArrowDownRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
               </span>
             </div>
-            <p className="mt-2 truncate text-base font-bold text-rose-500 tabular-nums dark:text-rose-400">
+            <p className="mt-1 truncate text-sm font-bold text-rose-500 tabular-nums sm:mt-2 sm:text-base dark:text-rose-400">
               - {formatCurrencyValue(totalExpense, activeCurrency)}
             </p>
           </div>
         </div>
       </section>
 
-      {/* Recent Transactions */}
-      <section aria-label="Recent Transactions" className="space-y-3">
+      {/* Recent Transactions (Compact 3-Row Preview on Mobile) */}
+      <section aria-label="Recent Transactions" className="space-y-1.5 sm:space-y-2.5">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+          <h2 className="text-[13px] font-bold tracking-tight text-slate-900 sm:text-sm dark:text-white">
             Recent Transactions
           </h2>
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-            {activeCurrency}
-          </span>
+          {filteredTransactions.length > 3 && onViewAllTransactions ? (
+            <button
+              type="button"
+              onClick={onViewAllTransactions}
+              className="cursor-pointer text-[11px] font-semibold text-[#059669] transition hover:underline dark:text-emerald-400"
+            >
+              View all ({filteredTransactions.length})
+            </button>
+          ) : (
+            <span className="text-[11px] font-medium text-slate-500 sm:text-xs dark:text-slate-400">
+              {activeCurrency}
+            </span>
+          )}
         </div>
 
-        {filteredTransactions.length > 0 ? (
-          <div className="space-y-2.5">
-            {filteredTransactions.map((tx) => (
+        {recentTransactions.length > 0 ? (
+          <div className="space-y-1.5 sm:space-y-2">
+            {recentTransactions.map((tx) => (
               <TransactionRow
                 key={tx.id}
                 transaction={tx}
                 customCategories={customCategories}
                 onSelect={onEditTransaction}
+                compact
               />
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center dark:border-slate-800 dark:bg-slate-800/30">
+          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-6 text-center sm:py-8 dark:border-slate-800 dark:bg-slate-800/30">
             <ReceiptText
               className="h-8 w-8 text-slate-300 dark:text-slate-600"
               aria-hidden="true"

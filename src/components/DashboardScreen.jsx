@@ -312,7 +312,7 @@ export default function DashboardScreen({
   };
 
   const navButtonClass = (tabKey) =>
-    `flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-colors ${
+    `flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-semibold transition-colors sm:gap-1 sm:py-2 ${
       activeTab === tabKey
         ? 'text-[#059669] dark:text-emerald-400'
         : 'text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300'
@@ -321,10 +321,10 @@ export default function DashboardScreen({
   const showAppHeader = activeTab === 'home' || activeTab === 'settings';
 
   return (
-    <div className="flex h-dvh flex-col sm:h-[min(840px,calc(100dvh-3rem))]">
+    <div className="flex h-[100dvh] flex-col overflow-hidden sm:h-[min(840px,calc(100dvh-3rem))]">
       {/* App Header for Home & Settings */}
       {showAppHeader && (
-        <header className="shrink-0 border-b border-slate-100 bg-white/95 px-4 py-3.5 backdrop-blur-sm sm:px-5 dark:border-slate-800/80 dark:bg-slate-900/95">
+        <header className="shrink-0 border-b border-slate-100 bg-white/95 px-3.5 py-2 backdrop-blur-sm sm:px-5 sm:py-3 dark:border-slate-800/80 dark:bg-slate-900/95">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <WalletBadge compact />
@@ -367,9 +367,9 @@ export default function DashboardScreen({
       )}
 
       {/* Main View Area */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {activeTab === 'home' && (
-          <div className="flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto">
             <DashboardHome
               selectedMonth={selectedMonth}
               onChangeMonth={setSelectedMonth}
@@ -382,6 +382,7 @@ export default function DashboardScreen({
               customCategories={customCategories}
               onEditTransaction={handleOpenEditModal}
               onOpenTransferModal={handleOpenTransferModal}
+              onViewAllTransactions={() => setActiveTab('history')}
             />
           </div>
         )}
@@ -416,7 +417,7 @@ export default function DashboardScreen({
         )}
 
         {activeTab === 'settings' && (
-          <div className="flex-1 overflow-y-auto">
+          <div className="min-h-0 flex-1 overflow-y-auto pb-6">
             <SettingsTab
               user={profile}
               selectedMonth={selectedMonth}
@@ -430,10 +431,10 @@ export default function DashboardScreen({
         )}
       </div>
 
-      {/* Sticky Bottom Navigation Bar (5 items) */}
+      {/* Pinned Bottom Navigation Bar (5 items) */}
       <nav
         aria-label="Primary Navigation"
-        className="sticky bottom-0 z-20 shrink-0 border-t border-slate-200/80 bg-white/95 px-2 pt-1.5 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95"
+        className="relative z-20 shrink-0 border-t border-slate-200/80 bg-white/95 px-2 pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95"
       >
         <div className="flex items-center justify-between">
           <button
@@ -462,9 +463,9 @@ export default function DashboardScreen({
               type="button"
               onClick={handleOpenAddModal}
               aria-label="Add Income or Expense"
-              className="-mt-6 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-[#059669] text-white shadow-lg shadow-emerald-600/35 ring-4 ring-white transition hover:bg-emerald-700 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 dark:ring-slate-900 dark:shadow-emerald-950/80"
+              className="relative z-30 -mt-5 flex h-12 w-12 cursor-pointer items-center justify-center rounded-full bg-[#059669] text-white shadow-lg shadow-emerald-600/35 ring-4 ring-white transition hover:bg-emerald-700 active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 sm:-mt-6 sm:h-14 sm:w-14 dark:ring-slate-900 dark:shadow-emerald-950/80"
             >
-              <Plus className="h-7 w-7" strokeWidth={2.5} aria-hidden="true" />
+              <Plus className="h-6 w-6 sm:h-7 sm:w-7" strokeWidth={2.5} aria-hidden="true" />
             </button>
           </div>
 

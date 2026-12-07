@@ -17,6 +17,7 @@ export default function TransactionRow({
   transaction,
   customCategories,
   onSelect,
+  compact = false,
 }) {
   const { type, category, title, note, paymentMode, amount, currency, date } =
     transaction;
@@ -37,17 +38,28 @@ export default function TransactionRow({
     <button
       type="button"
       onClick={() => onSelect?.(transaction)}
-      className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 text-left shadow-xs transition hover:border-emerald-500/40 hover:bg-slate-50/70 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] dark:border-slate-800/80 dark:bg-slate-800/50 dark:hover:border-emerald-500/40 dark:hover:bg-slate-800"
+      className={`flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-100 bg-white text-left shadow-xs transition hover:border-emerald-500/40 hover:bg-slate-50/70 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] dark:border-slate-800/80 dark:bg-slate-800/50 dark:hover:border-emerald-500/40 dark:hover:bg-slate-800 ${
+        compact ? 'px-3 py-2 sm:p-3.5' : 'p-3.5'
+      }`}
     >
       <div
-        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${categoryMeta.badgeClass}`}
+        className={`flex shrink-0 items-center justify-center rounded-xl ${categoryMeta.badgeClass} ${
+          compact ? 'h-9 w-9 sm:h-11 sm:w-11' : 'h-11 w-11'
+        }`}
       >
-        <CategoryIcon className="h-5 w-5" aria-hidden="true" />
+        <CategoryIcon
+          className={compact ? 'h-4 w-4 sm:h-5 sm:w-5' : 'h-5 w-5'}
+          aria-hidden="true"
+        />
       </div>
 
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+          <p
+            className={`truncate font-semibold text-slate-900 dark:text-white ${
+              compact ? 'text-[13px] sm:text-sm' : 'text-sm'
+            }`}
+          >
             {title}
           </p>
 
@@ -76,14 +88,20 @@ export default function TransactionRow({
             </span>
           )}
         </div>
-        <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+        <p
+          className={`mt-0.5 truncate text-slate-500 dark:text-slate-400 ${
+            compact ? 'text-[11px] sm:text-xs' : 'text-xs'
+          }`}
+        >
           {subtitle}
         </p>
       </div>
 
       <div className="shrink-0 text-right">
         <p
-          className={`text-sm font-bold tabular-nums ${
+          className={`font-bold tabular-nums ${
+            compact ? 'text-[13px] sm:text-sm' : 'text-sm'
+          } ${
             isTransfer
               ? 'text-sky-600 dark:text-sky-400'
               : isIncome
