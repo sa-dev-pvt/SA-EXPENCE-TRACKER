@@ -240,8 +240,8 @@ export default function HistoryTab({
       {/* Search & Filters */}
       <div className="space-y-3 border-b border-slate-100 bg-slate-50/50 px-4 py-3 sm:px-5 dark:border-slate-800/80 dark:bg-slate-900/50">
         {/* Search Input + Month Dropdown */}
-        <div className="flex items-center gap-2">
-          <div className="relative flex-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="relative min-w-0 flex-1">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
               aria-hidden="true"
@@ -252,7 +252,7 @@ export default function HistoryTab({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search note, category, mode, amount..."
               aria-label="Search transactions"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white pr-8 pl-9 text-xs text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
+              className="h-10 min-w-0 w-full rounded-xl border border-slate-200 bg-white pr-8 pl-9 text-base text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:placeholder-slate-500"
             />
             {searchQuery && (
               <button
@@ -275,7 +275,7 @@ export default function HistoryTab({
               value={monthFilter}
               onChange={(e) => setMonthFilter(e.target.value)}
               aria-label="Filter by month"
-              className="h-10 cursor-pointer rounded-xl border border-slate-200 bg-white pr-3 pl-8 text-xs font-semibold text-slate-700 focus:border-[#059669] focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="h-10 cursor-pointer rounded-xl border border-slate-200 bg-white pr-3 pl-8 text-base font-semibold text-slate-700 focus:border-[#059669] focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <option value="all">All Months</option>
               {availableMonths.map((ym) => (
@@ -288,7 +288,7 @@ export default function HistoryTab({
         </div>
 
         {/* Horizontal Scrollable Filter Chips: Pocket + Type + Payment Mode */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+        <div className="flex touch-pan-x items-center gap-1.5 overflow-x-auto pb-0.5">
           {POCKET_FILTERS.map((item) => {
             const active = pocketFilter === item.key;
             return (

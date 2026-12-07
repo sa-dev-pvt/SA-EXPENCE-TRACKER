@@ -179,23 +179,23 @@ function TransactionSheetContent({
 
   return (
     <div
-      className="animate-screen-enter relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[min(820px,calc(100dvh-3rem))] sm:max-w-[440px] sm:rounded-3xl dark:border-slate-800 dark:bg-slate-900"
+      className="animate-screen-enter box-border relative flex max-h-[92dvh] w-full max-w-full flex-col overflow-x-hidden overflow-y-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[min(820px,calc(100dvh-3rem))] sm:max-w-[440px] sm:rounded-3xl dark:border-slate-800 dark:bg-slate-900"
       onClick={(e) => e.stopPropagation()}
     >
       {/* Top Sheet Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-slate-800">
+      <div className="box-border flex w-full max-w-full shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-slate-800">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close modal"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
 
         <h2
           id="transaction-modal-title"
-          className="text-base font-bold tracking-tight text-slate-900 dark:text-white"
+          className="min-w-0 truncate text-base font-bold tracking-tight text-slate-900 dark:text-white"
         >
           {isEditing ? 'Edit Transaction' : 'Add Transaction'}
         </h2>
@@ -207,21 +207,21 @@ function TransactionSheetContent({
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="flex flex-1 flex-col overflow-y-auto px-4 pt-4 pb-5 sm:px-5"
+        className="box-border flex min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 pt-4 pb-5 sm:px-5"
       >
-        <div className="space-y-4">
+        <div className="min-w-0 w-full max-w-full space-y-4">
           {/* Segmented Type Toggle: Expense (coral red) vs Income (#059669) */}
           <div
             role="tablist"
             aria-label="Transaction Type"
-            className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800"
+            className="grid w-full max-w-full min-w-0 grid-cols-2 gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700/80 dark:bg-slate-800"
           >
             <button
               type="button"
               role="tab"
               aria-selected={type === 'expense'}
               onClick={() => handleTypeSwitch('expense')}
-              className={`cursor-pointer rounded-full py-2 text-xs font-bold tracking-wide transition-all ${
+              className={`min-w-0 cursor-pointer rounded-full py-2 text-xs font-bold tracking-wide transition-all ${
                 type === 'expense'
                   ? 'bg-rose-500 text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -235,7 +235,7 @@ function TransactionSheetContent({
               role="tab"
               aria-selected={type === 'income'}
               onClick={() => handleTypeSwitch('income')}
-              className={`cursor-pointer rounded-full py-2 text-xs font-bold tracking-wide transition-all ${
+              className={`min-w-0 cursor-pointer rounded-full py-2 text-xs font-bold tracking-wide transition-all ${
                 type === 'income'
                   ? 'bg-[#059669] text-white shadow-sm'
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -246,30 +246,30 @@ function TransactionSheetContent({
           </div>
 
           {/* Amount Input Card + Dual-Currency Pill */}
-          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50">
-            <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0 w-full max-w-full rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <label
                 htmlFor="tx-amount"
-                className="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
+                className="shrink-0 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
               >
                 Amount
               </label>
 
               {/* Quick Dual-Currency Toggle Pill or Single-Currency Badge */}
               {isSingleMode ? (
-                <span className="inline-flex items-center rounded-full bg-[#059669] px-3 py-1 text-[11px] font-bold text-white">
+                <span className="inline-flex shrink-0 items-center rounded-full bg-[#059669] px-3 py-1 text-[11px] font-bold text-white">
                   {primaryCurrency}
                 </span>
               ) : (
                 <div
                   role="group"
                   aria-label="Transaction Currency"
-                  className="inline-flex rounded-full border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
+                  className="inline-flex min-w-0 max-w-full rounded-full border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900"
                 >
                   <button
                     type="button"
                     onClick={() => setCurrencySlot('primary')}
-                    className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    className={`min-w-0 cursor-pointer truncate rounded-full px-2.5 py-1 text-[11px] font-bold transition sm:px-3 ${
                       currencySlot === 'primary'
                         ? 'bg-[#059669] text-white'
                         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -282,7 +282,7 @@ function TransactionSheetContent({
                   <button
                     type="button"
                     onClick={() => setCurrencySlot('secondary')}
-                    className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                    className={`min-w-0 cursor-pointer truncate rounded-full px-2.5 py-1 text-[11px] font-bold transition sm:px-3 ${
                       currencySlot === 'secondary'
                         ? 'bg-[#059669] text-white'
                         : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
@@ -296,8 +296,8 @@ function TransactionSheetContent({
               )}
             </div>
 
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-lg font-bold text-slate-400 dark:text-slate-500">
+            <div className="mt-2 flex min-w-0 items-baseline gap-2">
+              <span className="shrink-0 text-lg font-bold text-slate-400 dark:text-slate-500">
                 {activeCurrency}
               </span>
               <input
@@ -310,7 +310,7 @@ function TransactionSheetContent({
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
                 required
-                className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-slate-900 placeholder-slate-300 focus:outline-none tabular-nums dark:text-white dark:placeholder-slate-600"
+                className="min-w-0 w-full max-w-full bg-transparent text-3xl font-extrabold tracking-tight text-slate-900 placeholder-slate-300 focus:outline-none tabular-nums dark:text-white dark:placeholder-slate-600"
               />
             </div>
           </div>
@@ -326,17 +326,17 @@ function TransactionSheetContent({
           )}
 
           {/* Dynamic Category Grid */}
-          <div>
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+          <div className="min-w-0 w-full max-w-full">
+            <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
+              <span className="shrink-0 text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                 Select Category
               </span>
-              <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
+              <span className="min-w-0 truncate text-[11px] font-medium text-slate-400 dark:text-slate-500">
                 {categories.find((c) => c.id === categoryId)?.name}
               </span>
             </div>
 
-            <div className="grid grid-cols-4 gap-2">
+            <div className="grid w-full max-w-full grid-cols-4 gap-2">
               {categories.map((cat) => {
                 const IconComp = ICON_REGISTRY[cat.icon] || ICON_REGISTRY.Tag;
                 const isSelected = cat.id === categoryId;
@@ -348,7 +348,7 @@ function TransactionSheetContent({
                       setCategoryId(cat.id);
                       setIsCreatingCategory(false);
                     }}
-                    className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2.5 transition ${
+                    className={`flex min-w-0 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border px-1.5 py-2.5 transition ${
                       isSelected
                         ? type === 'expense'
                           ? 'border-rose-500 bg-rose-50/70 text-rose-600 ring-1 ring-rose-500/30 dark:border-rose-500 dark:bg-rose-950/40 dark:text-rose-400'
@@ -357,11 +357,11 @@ function TransactionSheetContent({
                     }`}
                   >
                     <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-xl ${cat.badgeClass}`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${cat.badgeClass}`}
                     >
                       <IconComp className="h-4 w-4" aria-hidden="true" />
                     </span>
-                    <span className="w-full truncate text-center text-[11px] font-semibold">
+                    <span className="min-w-0 w-full truncate text-center text-[11px] font-semibold">
                       {cat.name}
                     </span>
                   </button>
@@ -375,30 +375,32 @@ function TransactionSheetContent({
                   setIsCreatingCategory((prev) => !prev);
                   setCategoryError('');
                 }}
-                className={`flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed px-1.5 py-2.5 transition ${
+                className={`flex min-w-0 w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed px-1.5 py-2.5 transition ${
                   isCreatingCategory
                     ? 'border-[#059669] bg-emerald-50/60 text-[#059669] dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
                     : 'border-slate-300 bg-slate-50/40 text-slate-600 hover:border-[#059669] hover:text-[#059669] dark:border-slate-700 dark:bg-slate-800/30 dark:text-slate-300 dark:hover:border-emerald-500 dark:hover:text-emerald-400'
                 }`}
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                   <Plus className="h-4 w-4" aria-hidden="true" />
                 </span>
-                <span className="text-[11px] font-semibold">+ New</span>
+                <span className="min-w-0 w-full truncate text-center text-[11px] font-semibold">
+                  + New
+                </span>
               </button>
             </div>
 
             {/* Inline Custom Category Creator */}
             {isCreatingCategory && (
-              <div className="mt-3 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 dark:border-emerald-900/60 dark:bg-emerald-950/25">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              <div className="mt-3 min-w-0 w-full max-w-full rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3.5 dark:border-emerald-900/60 dark:bg-emerald-950/25">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="min-w-0 truncate text-xs font-bold text-slate-800 dark:text-slate-100">
                     New {type === 'expense' ? 'Expense' : 'Income'} Category
                   </p>
                   <button
                     type="button"
                     onClick={() => setIsCreatingCategory(false)}
-                    className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                    className="shrink-0 cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                   >
                     Cancel
                   </button>
@@ -410,7 +412,7 @@ function TransactionSheetContent({
                   value={newCategoryName}
                   onChange={(e) => setNewCategoryName(e.target.value)}
                   maxLength={24}
-                  className="mt-2.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-900 placeholder-slate-400 focus:border-[#059669] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
+                  className="mt-2.5 h-10 min-w-0 w-full max-w-full rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 placeholder-slate-400 focus:border-[#059669] focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
                 />
 
                 <p className="mt-2.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -458,56 +460,56 @@ function TransactionSheetContent({
           </div>
 
           {/* Pocket Toggle: Bank (default) vs Wallet (By Hand) */}
-          <div>
+          <div className="min-w-0 w-full max-w-full">
             <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
               Pocket
             </span>
             <div
               role="radiogroup"
               aria-label="Pocket"
-              className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-1 dark:border-slate-700 dark:bg-slate-800/70"
+              className="grid w-full max-w-full min-w-0 grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-1 dark:border-slate-700 dark:bg-slate-800/70"
             >
               <button
                 type="button"
                 role="radio"
                 aria-checked={pocket === 'bank'}
                 onClick={() => setPocket('bank')}
-                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition ${
+                className={`flex h-10 min-w-0 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition ${
                   pocket === 'bank'
                     ? 'bg-[#059669] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
-                <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Bank</span>
+                <Landmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Bank</span>
               </button>
               <button
                 type="button"
                 role="radio"
                 aria-checked={pocket === 'wallet'}
                 onClick={() => setPocket('wallet')}
-                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl text-xs font-bold transition ${
+                className={`flex h-10 min-w-0 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition ${
                   pocket === 'wallet'
                     ? 'bg-[#059669] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
                 }`}
               >
-                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Wallet (By Hand)</span>
+                <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">Wallet (By Hand)</span>
               </button>
             </div>
           </div>
 
           {/* Date & Payment Mode Side-by-Side */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+          <div className="grid w-full max-w-full min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0 w-full max-w-full">
               <label
                 htmlFor="tx-date"
                 className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
               >
                 Date
               </label>
-              <div className="relative">
+              <div className="relative min-w-0 w-full max-w-full">
                 <Calendar
                   className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
                   aria-hidden="true"
@@ -518,26 +520,26 @@ function TransactionSheetContent({
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   required
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pr-3 pl-9 text-sm font-medium text-slate-900 focus:border-[#059669] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:focus:bg-slate-800"
+                  className="h-11 min-w-0 w-full max-w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 pr-3 pl-9 text-base font-medium text-slate-900 focus:border-[#059669] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:focus:bg-slate-800"
                 />
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0 w-full max-w-full">
               <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                 Payment Mode
               </span>
               <div
                 role="group"
                 aria-label="Payment Mode"
-                className="grid h-11 grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-50/70 p-1 dark:border-slate-700 dark:bg-slate-800/70"
+                className="grid h-11 min-w-0 w-full max-w-full grid-cols-4 gap-1 rounded-xl border border-slate-200 bg-slate-50/70 p-1 dark:border-slate-700 dark:bg-slate-800/70"
               >
                 {PAYMENT_MODES.map((mode) => (
                   <button
                     key={mode}
                     type="button"
                     onClick={() => setPaymentMode(mode)}
-                    className={`cursor-pointer rounded-lg text-[11px] font-bold transition ${
+                    className={`min-w-0 cursor-pointer truncate rounded-lg px-1 text-[11px] font-bold transition ${
                       paymentMode === mode
                         ? 'bg-[#059669] text-white shadow-xs'
                         : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
@@ -551,7 +553,7 @@ function TransactionSheetContent({
           </div>
 
           {/* Optional Note */}
-          <div>
+          <div className="min-w-0 w-full max-w-full">
             <label
               htmlFor="tx-note"
               className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
@@ -565,7 +567,7 @@ function TransactionSheetContent({
               value={noteInput}
               onChange={(e) => setNoteInput(e.target.value)}
               maxLength={60}
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:bg-white focus:ring-2 focus:ring-[#059669]/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-500 dark:focus:border-emerald-500 dark:focus:bg-slate-800"
+              className="h-11 min-w-0 w-full max-w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-base text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:bg-white focus:ring-2 focus:ring-[#059669]/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-500 dark:focus:border-emerald-500 dark:focus:bg-slate-800"
             />
           </div>
         </div>
@@ -646,7 +648,7 @@ export default function AddTransactionModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="transaction-modal-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex w-full max-w-full items-end justify-center overflow-x-hidden bg-slate-950/55 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
       <TransactionSheetContent

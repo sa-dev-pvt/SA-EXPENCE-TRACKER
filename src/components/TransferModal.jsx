@@ -105,23 +105,23 @@ function TransferSheetContent({
 
   return (
     <div
-      className="animate-screen-enter relative flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[min(820px,calc(100dvh-3rem))] sm:max-w-[440px] sm:rounded-3xl dark:border-slate-800 dark:bg-slate-900"
+      className="animate-screen-enter box-border relative flex max-h-[92dvh] w-full max-w-full flex-col overflow-x-hidden overflow-y-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[min(820px,calc(100dvh-3rem))] sm:max-w-[440px] sm:rounded-3xl dark:border-slate-800 dark:bg-slate-900"
       onClick={(e) => e.stopPropagation()}
     >
       {/* Top Sheet Header */}
-      <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-slate-800">
+      <div className="box-border flex w-full max-w-full shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-slate-800">
         <button
           type="button"
           onClick={onClose}
           aria-label="Close transfer modal"
-          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
+          className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>
 
         <h2
           id="transfer-modal-title"
-          className="text-base font-bold tracking-tight text-slate-900 dark:text-white"
+          className="min-w-0 truncate text-base font-bold tracking-tight text-slate-900 dark:text-white"
         >
           {isEditing ? 'Edit Pocket Transfer' : 'Bank <-> Wallet Transfer'}
         </h2>
@@ -132,9 +132,9 @@ function TransferSheetContent({
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="flex flex-1 flex-col overflow-y-auto px-4 pt-4 pb-5 sm:px-5"
+        className="box-border flex min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 pt-4 pb-5 sm:px-5"
       >
-        <div className="space-y-4">
+        <div className="min-w-0 w-full max-w-full space-y-4">
           {/* Current Pocket Balances */}
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/50">
@@ -224,8 +224,8 @@ function TransferSheetContent({
               </span>
             </div>
 
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-lg font-bold text-slate-400 dark:text-slate-500">
+            <div className="mt-2 flex min-w-0 items-baseline gap-2">
+              <span className="shrink-0 text-lg font-bold text-slate-400 dark:text-slate-500">
                 {currency}
               </span>
               <input
@@ -238,7 +238,7 @@ function TransferSheetContent({
                 value={amountInput}
                 onChange={(e) => setAmountInput(e.target.value)}
                 required
-                className="w-full bg-transparent text-3xl font-extrabold tracking-tight text-slate-900 placeholder-slate-300 focus:outline-none tabular-nums dark:text-white dark:placeholder-slate-600"
+                className="min-w-0 w-full max-w-full bg-transparent text-3xl font-extrabold tracking-tight text-slate-900 placeholder-slate-300 focus:outline-none tabular-nums dark:text-white dark:placeholder-slate-600"
               />
             </div>
           </div>
@@ -253,15 +253,15 @@ function TransferSheetContent({
           )}
 
           {/* Date & Optional Note */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
+          <div className="grid w-full max-w-full min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0 w-full max-w-full">
               <label
                 htmlFor="transfer-date"
                 className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
               >
                 Date
               </label>
-              <div className="relative">
+              <div className="relative min-w-0 w-full max-w-full">
                 <Calendar
                   className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500"
                   aria-hidden="true"
@@ -272,12 +272,12 @@ function TransferSheetContent({
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
                   required
-                  className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pr-3 pl-9 text-sm font-medium text-slate-900 focus:border-[#059669] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:focus:bg-slate-800"
+                  className="h-11 min-w-0 w-full max-w-full appearance-none rounded-xl border border-slate-200 bg-slate-50/70 pr-3 pl-9 text-base font-medium text-slate-900 focus:border-[#059669] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:focus:bg-slate-800"
                 />
               </div>
             </div>
 
-            <div>
+            <div className="min-w-0 w-full max-w-full">
               <label
                 htmlFor="transfer-note"
                 className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400"
@@ -295,7 +295,7 @@ function TransferSheetContent({
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
                 maxLength={60}
-                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-sm text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-500 dark:focus:bg-slate-800"
+                className="h-11 min-w-0 w-full max-w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-base text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:bg-white focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-500 dark:focus:bg-slate-800"
               />
             </div>
           </div>
@@ -378,7 +378,7 @@ export default function TransferModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="transfer-modal-title"
-      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/55 backdrop-blur-xs sm:items-center sm:p-4"
+      className="fixed inset-0 z-50 flex w-full max-w-full items-end justify-center overflow-x-hidden bg-slate-950/55 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
       <TransferSheetContent

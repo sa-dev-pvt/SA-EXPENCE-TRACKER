@@ -36,7 +36,7 @@ function SettingsCurrencySelect({ id, label, value, onChange }) {
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pr-8 pl-3 text-xs font-semibold text-slate-900 transition focus:border-[#059669] focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+          className="h-10 min-w-0 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pr-8 pl-3 text-base font-semibold text-slate-900 transition focus:border-[#059669] focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white"
         >
           <optgroup label="Popular Currencies">
             {POPULAR_CURRENCIES.map((currency) => (

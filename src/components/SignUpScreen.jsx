@@ -32,7 +32,7 @@ function CurrencySelect({ id, label, value, onChange, helperText }) {
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-12 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 pr-10 pl-3.5 text-sm font-medium text-slate-900 transition focus:border-[#059669] focus:bg-white focus:ring-2 focus:ring-[#059669]/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:focus:border-emerald-500 dark:focus:bg-slate-800"
+          className="h-12 min-w-0 w-full cursor-pointer appearance-none rounded-xl border border-slate-200 bg-slate-50/70 pr-10 pl-3.5 text-base font-medium text-slate-900 transition focus:border-[#059669] focus:bg-white focus:ring-2 focus:ring-[#059669]/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:focus:border-emerald-500 dark:focus:bg-slate-800"
         >
           <optgroup label="Popular Currencies">
             {POPULAR_CURRENCIES.map((currency) => (
