@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
+  Check,
   History,
   Home,
   Loader2,
   Plus,
   Settings,
+  WifiOff,
 } from 'lucide-react';
 import {
   loadCustomCategories,
@@ -19,8 +21,22 @@ import {
   fetchCloudTransactions,
   insertCloudCustomCategory,
   insertCloudTransaction,
+  syncCloudUserProfile,
   updateCloudTransaction,
 } from '../data/cloudSync';
+import {
+  applyPendingStatusMarkers,
+  createOfflineTempId,
+  enqueueOfflineOperation,
+  isLikelyNetworkError,
+  isOfflineTempId,
+  mergeQueuedChangesIntoTransactions,
+  readOfflineCache,
+  readOfflineQueue,
+  remapQueuedIds,
+  writeOfflineCache,
+  writeOfflineQueue,
+} from '../data/offlineStore';
 import {
   computePocketMetrics,
   createUuid,
@@ -85,71 +101,292 @@ export default function DashboardScreen({
 }) {
   const profile = readUserProfile(user);
   const isCloudMode = Boolean(isSupabaseConfigured && profile.id);
+  const profileRef = useRef(profile);
 
   const [activeTab, setActiveTab] = useState('home');
   const [selectedMonth, setSelectedMonth] = useState('2026-12');
   const [activeCurrencySlot, setActiveCurrencySlot] = useState('primary');
   const effectiveCurrencySlot =
     profile.currencyMode === 'single' ? 'primary' : activeCurrencySlot;
-  const [transactions, setTransactions] = useState(() =>
-    isCloudMode
-      ? []
-      : loadOrSeedTransactions(
-          profile.primaryCurrency,
-          profile.secondaryCurrency
-        )
+
+  const [transactions, setTransactions] = useState(() => {
+    if (!isCloudMode) {
+      return loadOrSeedTransactions(
+        profile.primaryCurrency,
+        profile.secondaryCurrency
+      );
+    }
+    const cached = readOfflineCache(profile.id);
+    const queue = readOfflineQueue(profile.id);
+    if (cached?.transactions) {
+      return mergeQueuedChangesIntoTransactions(cached.transactions, queue);
+    }
+    return mergeQueuedChangesIntoTransactions([], queue);
+  });
+
+  const [customCategories, setCustomCategories] = useState(() => {
+    if (!isCloudMode) {
+      return loadCustomCategories();
+    }
+    const cached = readOfflineCache(profile.id);
+    return cached?.customCategories || { expense: [], income: [] };
+  });
+
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
   );
-  const [customCategories, setCustomCategories] = useState(() =>
-    isCloudMode ? { expense: [], income: [] } : loadCustomCategories()
+  const [pendingCount, setPendingCount] = useState(() =>
+    isCloudMode ? readOfflineQueue(profile.id).length : 0
   );
-  const [isSyncing, setIsSyncing] = useState(isCloudMode);
+  const [isSyncing, setIsSyncing] = useState(
+    () =>
+      isCloudMode &&
+      (typeof navigator === 'undefined' || navigator.onLine !== false)
+  );
+  const [syncPillMode, setSyncPillMode] = useState('idle'); // 'idle' | 'syncing' | 'synced'
   const [syncError, setSyncError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState(null);
 
+  const isSyncingRef = useRef(false);
+  const syncedTimerRef = useRef(null);
+  const transactionsRef = useRef(transactions);
+  const customCategoriesRef = useRef(customCategories);
+
+  useEffect(() => {
+    profileRef.current = profile;
+    transactionsRef.current = transactions;
+    customCategoriesRef.current = customCategories;
+  });
+
+  const syncCloudAndFlushQueue = useCallback(async () => {
+    const userId = profileRef.current?.id;
+    if (!isCloudMode || !userId || isSyncingRef.current) return;
+
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setIsOnline(false);
+      setIsSyncing(false);
+      setSyncPillMode('idle');
+      return;
+    }
+
+    isSyncingRef.current = true;
+    const initialQueue = readOfflineQueue(userId);
+    const hadPendingWrites = initialQueue.length > 0;
+    setIsSyncing(true);
+    if (hadPendingWrites) {
+      setSyncPillMode('syncing');
+    }
+    setSyncError('');
+
+    let networkInterrupted = false;
+    let nonNetworkErrorMsg = '';
+
+    try {
+      for (const queuedItem of initialQueue) {
+        // Re-read item from latest queue in case prior step remapped IDs
+        const currentQueue = readOfflineQueue(userId);
+        const item = currentQueue.find((q) => q.queueId === queuedItem.queueId);
+        if (!item) continue;
+
+        let opError = null;
+
+        if (item.op === 'profile_update' && item.payload) {
+          const res = await syncCloudUserProfile(item.payload);
+          opError = res.error;
+        } else if (item.op === 'create_category' && item.payload) {
+          const catType = item.payload.categoryType || 'expense';
+          const res = await insertCloudCustomCategory(
+            item.payload,
+            catType,
+            userId
+          );
+          opError = res.error;
+          if (!opError && res.data && isOfflineTempId(item.entityId)) {
+            const confirmedCat = res.data;
+            remapQueuedIds(userId, item.entityId, confirmedCat.id, 'category');
+            const updatedCats = {
+              ...customCategoriesRef.current,
+              [catType]: (customCategoriesRef.current[catType] || []).map(
+                (c) => (c.id === item.entityId ? confirmedCat : c)
+              ),
+            };
+            customCategoriesRef.current = updatedCats;
+            setCustomCategories(updatedCats);
+
+            const remappedTxs = transactionsRef.current.map((tx) =>
+              tx.category === item.entityId
+                ? { ...tx, category: confirmedCat.id }
+                : tx
+            );
+            transactionsRef.current = remappedTxs;
+            setTransactions(remappedTxs);
+            writeOfflineCache(userId, {
+              profile: profileRef.current,
+              transactions: remappedTxs,
+              customCategories: updatedCats,
+            });
+          }
+        } else if (item.op === 'create' && item.payload) {
+          const res = await insertCloudTransaction(item.payload, userId);
+          opError = res.error;
+          if (!opError && res.data) {
+            const confirmedTx = res.data;
+            remapQueuedIds(
+              userId,
+              item.entityId,
+              confirmedTx.id,
+              'transaction'
+            );
+            const updatedTxs = transactionsRef.current.map((tx) =>
+              tx.id === item.entityId ? confirmedTx : tx
+            );
+            transactionsRef.current = updatedTxs;
+            setTransactions(updatedTxs);
+            writeOfflineCache(userId, {
+              profile: profileRef.current,
+              transactions: updatedTxs,
+            });
+          }
+        } else if (item.op === 'update' && item.payload) {
+          const res = await updateCloudTransaction(item.payload, userId);
+          opError = res.error;
+        } else if (item.op === 'delete' && item.entityId) {
+          const res = await deleteCloudTransaction(item.entityId, userId);
+          opError = res.error;
+        } else if (item.op === 'clear_all') {
+          const res = await clearAllCloudUserData(userId);
+          opError = res.error;
+        }
+
+        if (opError) {
+          if (isLikelyNetworkError(opError)) {
+            networkInterrupted = true;
+            setIsOnline(false);
+          } else {
+            nonNetworkErrorMsg = `Sync error: ${opError.message}`;
+          }
+          break;
+        }
+
+        const remaining = readOfflineQueue(userId).filter(
+          (q) => q.queueId !== item.queueId
+        );
+        writeOfflineQueue(userId, remaining);
+        setPendingCount(remaining.length);
+      }
+
+      if (!networkInterrupted && !nonNetworkErrorMsg) {
+        const [txRes, catRes] = await Promise.all([
+          fetchCloudTransactions(userId),
+          fetchCloudCustomCategories(userId),
+        ]);
+
+        if (txRes.error) {
+          if (isLikelyNetworkError(txRes.error)) {
+            setIsOnline(false);
+          } else {
+            setSyncError(
+              `Cloud sync error: ${txRes.error.message}. Make sure the Supabase tables are created.`
+            );
+          }
+        } else if (txRes.data) {
+          const latestQueue = readOfflineQueue(userId);
+          const mergedTxs = mergeQueuedChangesIntoTransactions(
+            txRes.data,
+            latestQueue
+          );
+          setTransactions(mergedTxs);
+          saveTransactions(mergedTxs);
+          setPendingCount(latestQueue.length);
+
+          let nextCats = customCategoriesRef.current;
+          if (!catRes.error && catRes.data) {
+            nextCats = catRes.data;
+            setCustomCategories(catRes.data);
+            saveCustomCategories(catRes.data);
+          } else if (catRes.error && !isLikelyNetworkError(catRes.error)) {
+            setSyncError((prev) =>
+              prev || `Category sync error: ${catRes.error.message}`
+            );
+          }
+
+          writeOfflineCache(userId, {
+            profile: profileRef.current,
+            transactions: mergedTxs,
+            customCategories: nextCats,
+          });
+          setIsOnline(true);
+
+          if (hadPendingWrites && latestQueue.length === 0) {
+            setSyncPillMode('synced');
+            if (syncedTimerRef.current) {
+              clearTimeout(syncedTimerRef.current);
+            }
+            syncedTimerRef.current = setTimeout(() => {
+              setSyncPillMode('idle');
+            }, 2500);
+          } else {
+            setSyncPillMode('idle');
+          }
+        }
+      } else if (nonNetworkErrorMsg) {
+        setSyncError(nonNetworkErrorMsg);
+        setSyncPillMode('idle');
+      } else {
+        setSyncPillMode('idle');
+      }
+    } finally {
+      isSyncingRef.current = false;
+      setIsSyncing(false);
+    }
+  }, [isCloudMode]);
+
   useEffect(() => {
     if (!isCloudMode || !profile.id) return undefined;
 
-    let cancelled = false;
-    async function loadCloudData() {
-      setIsSyncing(true);
-      setSyncError('');
+    writeOfflineCache(profile.id, { profile: profileRef.current });
+    const initTimer = window.setTimeout(() => {
+      syncCloudAndFlushQueue();
+    }, 0);
 
-      const [txRes, catRes] = await Promise.all([
-        fetchCloudTransactions(profile.id),
-        fetchCloudCustomCategories(profile.id),
-      ]);
-
-      if (cancelled) return;
-
-      if (txRes.error) {
-        setSyncError(
-          `Cloud sync error: ${txRes.error.message}. Make sure the Supabase tables are created.`
-        );
-      } else if (txRes.data) {
-        setTransactions(txRes.data);
-        saveTransactions(txRes.data);
-      }
-
-      if (catRes.error) {
-        setSyncError((prev) =>
-          prev || `Category sync error: ${catRes.error.message}`
-        );
-      } else if (catRes.data) {
-        setCustomCategories(catRes.data);
-        saveCustomCategories(catRes.data);
-      }
-
-      setIsSyncing(false);
-    }
-
-    loadCloudData();
-    return () => {
-      cancelled = true;
+    const handleOnline = () => {
+      setIsOnline(true);
+      syncCloudAndFlushQueue();
     };
-  }, [isCloudMode, profile.id]);
+
+    const handleOffline = () => {
+      setIsOnline(false);
+      setSyncPillMode('idle');
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+          setIsOnline(false);
+        } else {
+          setIsOnline(true);
+          syncCloudAndFlushQueue();
+        }
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearTimeout(initTimer);
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (syncedTimerRef.current) {
+        clearTimeout(syncedTimerRef.current);
+      }
+    };
+  }, [isCloudMode, profile.id, syncCloudAndFlushQueue]);
 
   const handleOpenAddModal = () => {
     setEditingTransaction(null);
@@ -182,8 +419,12 @@ export default function DashboardScreen({
   };
 
   const handleAddCustomCategory = (type, { name, icon }) => {
+    const offlineNow =
+      isCloudMode &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine === false;
     const newCategory = {
-      id: createUuid(),
+      id: offlineNow ? createOfflineTempId() : createUuid(),
       name,
       icon,
       badgeClass:
@@ -198,15 +439,52 @@ export default function DashboardScreen({
     };
     setCustomCategories(nextCategories);
     saveCustomCategories(nextCategories);
+    if (isCloudMode && profile.id) {
+      writeOfflineCache(profile.id, {
+        profile,
+        customCategories: nextCategories,
+      });
+    }
 
     if (isCloudMode && profile.id) {
-      insertCloudCustomCategory(newCategory, type, profile.id).then(
-        ({ error }) => {
-          if (error) {
-            setSyncError(`Failed to sync category: ${error.message}`);
+      if (offlineNow) {
+        const nextQueue = enqueueOfflineOperation(profile.id, {
+          op: 'create_category',
+          entityId: newCategory.id,
+          payload: { ...newCategory, categoryType: type },
+        });
+        setPendingCount(nextQueue.length);
+        setIsOnline(false);
+      } else {
+        insertCloudCustomCategory(newCategory, type, profile.id).then(
+          ({ data: confirmedCat, error }) => {
+            if (error) {
+              if (isLikelyNetworkError(error)) {
+                const nextQueue = enqueueOfflineOperation(profile.id, {
+                  op: 'create_category',
+                  entityId: newCategory.id,
+                  payload: { ...newCategory, categoryType: type },
+                });
+                setPendingCount(nextQueue.length);
+                setIsOnline(false);
+              } else {
+                setSyncError(`Failed to sync category: ${error.message}`);
+              }
+            } else if (confirmedCat && confirmedCat.id !== newCategory.id) {
+              setCustomCategories((prev) => {
+                const updated = {
+                  ...prev,
+                  [type]: (prev[type] || []).map((c) =>
+                    c.id === newCategory.id ? confirmedCat : c
+                  ),
+                };
+                writeOfflineCache(profile.id, { customCategories: updated });
+                return updated;
+              });
+            }
           }
-        }
-      );
+        );
+      }
     }
 
     return newCategory;
@@ -214,7 +492,22 @@ export default function DashboardScreen({
 
   const handleSaveTransaction = (savedTx) => {
     const isUpdate = Boolean(savedTx.id);
-    const resolvedTx = isUpdate ? savedTx : { ...savedTx, id: createUuid() };
+    const offlineNow =
+      isCloudMode &&
+      typeof navigator !== 'undefined' &&
+      navigator.onLine === false;
+
+    const assignedId = isUpdate
+      ? savedTx.id
+      : offlineNow
+        ? createOfflineTempId()
+        : createUuid();
+
+    const resolvedTx = {
+      ...savedTx,
+      id: assignedId,
+      ...(offlineNow ? { syncStatus: 'pending' } : {}),
+    };
 
     const updatedList = isUpdate
       ? transactions.map((tx) => (tx.id === resolvedTx.id ? resolvedTx : tx))
@@ -247,12 +540,82 @@ export default function DashboardScreen({
 
     if (isCloudMode && profile.id) {
       setSyncError('');
+
+      if (offlineNow || (isUpdate && isOfflineTempId(resolvedTx.id))) {
+        const nextQueue = enqueueOfflineOperation(profile.id, {
+          op: isUpdate ? 'update' : 'create',
+          entityId: resolvedTx.id,
+          payload: resolvedTx,
+        });
+        const marked = applyPendingStatusMarkers(sorted, nextQueue);
+        setTransactions(marked);
+        saveTransactions(marked);
+        writeOfflineCache(profile.id, { profile, transactions: marked });
+        setPendingCount(nextQueue.length);
+        if (offlineNow) {
+          setIsOnline(false);
+        } else {
+          syncCloudAndFlushQueue();
+        }
+        return;
+      }
+
+      writeOfflineCache(profile.id, { profile, transactions: sorted });
+
       const op = isUpdate
         ? updateCloudTransaction(resolvedTx, profile.id)
         : insertCloudTransaction(resolvedTx, profile.id);
-      op.then(({ error }) => {
+
+      op.then(({ data: confirmedTx, error }) => {
         if (error) {
-          setSyncError(`Failed to sync transaction: ${error.message}`);
+          if (isLikelyNetworkError(error)) {
+            const fallbackId = isUpdate ? resolvedTx.id : createOfflineTempId();
+            const queuedTx = {
+              ...resolvedTx,
+              id: fallbackId,
+              syncStatus: 'pending',
+            };
+            const nextQueue = enqueueOfflineOperation(profile.id, {
+              op: isUpdate ? 'update' : 'create',
+              entityId: fallbackId,
+              payload: queuedTx,
+            });
+            setTransactions((prev) => {
+              const swapped = prev.map((tx) =>
+                tx.id === resolvedTx.id ? queuedTx : tx
+              );
+              const marked = applyPendingStatusMarkers(swapped, nextQueue);
+              saveTransactions(marked);
+              writeOfflineCache(profile.id, {
+                profile: profileRef.current,
+                transactions: marked,
+              });
+              return marked;
+            });
+            setPendingCount(nextQueue.length);
+            setIsOnline(false);
+          } else {
+            setSyncError(`Failed to sync transaction: ${error.message}`);
+          }
+          return;
+        }
+
+        if (confirmedTx) {
+          setTransactions((prev) => {
+            const updated = prev.map((tx) =>
+              tx.id === resolvedTx.id ? confirmedTx : tx
+            );
+            const marked = applyPendingStatusMarkers(
+              updated,
+              readOfflineQueue(profile.id)
+            );
+            saveTransactions(marked);
+            writeOfflineCache(profile.id, {
+              profile: profileRef.current,
+              transactions: marked,
+            });
+            return marked;
+          });
         }
       });
     }
@@ -267,9 +630,37 @@ export default function DashboardScreen({
 
     if (isCloudMode && profile.id) {
       setSyncError('');
+      writeOfflineCache(profile.id, { profile, transactions: updated });
+
+      const offlineNow =
+        typeof navigator !== 'undefined' && navigator.onLine === false;
+
+      if (offlineNow || isOfflineTempId(txId)) {
+        const nextQueue = enqueueOfflineOperation(profile.id, {
+          op: 'delete',
+          entityId: txId,
+          payload: null,
+        });
+        setPendingCount(nextQueue.length);
+        if (offlineNow) {
+          setIsOnline(false);
+        }
+        return;
+      }
+
       deleteCloudTransaction(txId, profile.id).then(({ error }) => {
         if (error) {
-          setSyncError(`Failed to delete cloud transaction: ${error.message}`);
+          if (isLikelyNetworkError(error)) {
+            const nextQueue = enqueueOfflineOperation(profile.id, {
+              op: 'delete',
+              entityId: txId,
+              payload: null,
+            });
+            setPendingCount(nextQueue.length);
+            setIsOnline(false);
+          } else {
+            setSyncError(`Failed to delete cloud transaction: ${error.message}`);
+          }
         }
       });
     }
@@ -301,8 +692,35 @@ export default function DashboardScreen({
     setSyncError('');
 
     if (isCloudMode && profile.id) {
+      writeOfflineCache(profile.id, {
+        profile,
+        transactions: [],
+        customCategories: emptyCategories,
+      });
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const nextQueue = enqueueOfflineOperation(profile.id, {
+          op: 'clear_all',
+          entityId: profile.id,
+          payload: null,
+        });
+        setPendingCount(nextQueue.length);
+        setIsOnline(false);
+        return { error: null };
+      }
+
       const { error } = await clearAllCloudUserData(profile.id);
       if (error) {
+        if (isLikelyNetworkError(error)) {
+          const nextQueue = enqueueOfflineOperation(profile.id, {
+            op: 'clear_all',
+            entityId: profile.id,
+            payload: null,
+          });
+          setPendingCount(nextQueue.length);
+          setIsOnline(false);
+          return { error: null };
+        }
         setSyncError(`Failed to clear cloud data: ${error.message}`);
         return { error };
       }
@@ -365,6 +783,44 @@ export default function DashboardScreen({
           </button>
         </div>
       )}
+
+      {/* Compact Offline / Sync Status Pill (Hidden during normal online state) */}
+      {isCloudMode &&
+        (!isOnline || syncPillMode === 'syncing' || syncPillMode === 'synced') && (
+          <div className="flex shrink-0 justify-center border-b border-slate-100 bg-white/95 px-3.5 py-1 dark:border-slate-800/80 dark:bg-slate-900/95">
+            {!isOnline ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800 dark:border-amber-800/70 dark:bg-amber-950/60 dark:text-amber-300"
+              >
+                <WifiOff className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>
+                  Offline • Saved locally
+                  {pendingCount > 0 ? ` (${pendingCount})` : ''}
+                </span>
+              </span>
+            ) : syncPillMode === 'syncing' ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-700 dark:border-sky-800/70 dark:bg-sky-950/60 dark:text-sky-300"
+              >
+                <Loader2
+                  className="h-3 w-3 shrink-0 animate-spin"
+                  aria-hidden="true"
+                />
+                <span>Syncing...</span>
+              </span>
+            ) : (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-[#059669] dark:border-emerald-800/70 dark:bg-emerald-950/60 dark:text-emerald-400"
+              >
+                <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>Synced</span>
+              </span>
+            )}
+          </div>
+        )}
 
       {/* Main View Area */}
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">

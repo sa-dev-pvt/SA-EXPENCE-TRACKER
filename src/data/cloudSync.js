@@ -1,9 +1,17 @@
 import { supabase } from '../lib/supabase';
+import { createUuid } from './transactions';
 
 const FULL_SELECT_COLS =
   'id, user_id, type, amount, currency, category, title, note, date, payment_mode, pocket, slot';
 const LEGACY_SELECT_COLS =
   'id, user_id, type, amount, currency, category, title, note, date, payment_mode';
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function resolveDbUuid(id) {
+  return typeof id === 'string' && UUID_REGEX.test(id) ? id : createUuid();
+}
 
 function isMissingColumnError(error) {
   if (!error) return false;
@@ -43,7 +51,7 @@ function mapDbTransactionToApp(row) {
 
 function mapAppTransactionToDb(tx, userId, includeExtendedCols = true) {
   const base = {
-    id: tx.id,
+    id: resolveDbUuid(tx.id),
     user_id: userId,
     type: tx.type,
     amount: tx.amount,
@@ -72,123 +80,228 @@ function getCategoryBadgeClass(type) {
 export async function fetchCloudTransactions(userId) {
   if (!supabase || !userId) return { data: null, error: null };
 
-  const primaryRes = await supabase
-    .from('transactions')
-    .select(FULL_SELECT_COLS)
-    .eq('user_id', userId)
-    .order('date', { ascending: false });
-
-  if (!primaryRes.error) {
-    return {
-      data: (primaryRes.data || []).map(mapDbTransactionToApp),
-      error: null,
-    };
-  }
-
-  if (isMissingColumnError(primaryRes.error)) {
-    const fallbackRes = await supabase
+  try {
+    const primaryRes = await supabase
       .from('transactions')
-      .select(LEGACY_SELECT_COLS)
+      .select(FULL_SELECT_COLS)
       .eq('user_id', userId)
       .order('date', { ascending: false });
 
-    if (fallbackRes.error) return { data: null, error: fallbackRes.error };
-    return {
-      data: (fallbackRes.data || []).map(mapDbTransactionToApp),
-      error: null,
-    };
-  }
+    if (!primaryRes.error) {
+      return {
+        data: (primaryRes.data || []).map(mapDbTransactionToApp),
+        error: null,
+      };
+    }
 
-  return { data: null, error: primaryRes.error };
+    if (isMissingColumnError(primaryRes.error)) {
+      const fallbackRes = await supabase
+        .from('transactions')
+        .select(LEGACY_SELECT_COLS)
+        .eq('user_id', userId)
+        .order('date', { ascending: false });
+
+      if (fallbackRes.error) return { data: null, error: fallbackRes.error };
+      return {
+        data: (fallbackRes.data || []).map(mapDbTransactionToApp),
+        error: null,
+      };
+    }
+
+    return { data: null, error: primaryRes.error };
+  } catch (error) {
+    return { data: null, error };
+  }
 }
 
 export async function insertCloudTransaction(tx, userId) {
-  if (!supabase || !userId) return { error: null };
-  const payload = mapAppTransactionToDb(tx, userId, true);
-  const { error } = await supabase.from('transactions').insert(payload);
+  if (!supabase || !userId) return { data: null, error: null };
 
-  if (error && isMissingColumnError(error)) {
-    const legacyPayload = mapAppTransactionToDb(tx, userId, false);
-    const retry = await supabase.from('transactions').insert(legacyPayload);
-    return { error: retry.error };
+  try {
+    const payload = mapAppTransactionToDb(tx, userId, true);
+    const primaryRes = await supabase
+      .from('transactions')
+      .insert(payload)
+      .select(FULL_SELECT_COLS)
+      .single();
+
+    if (!primaryRes.error) {
+      return {
+        data: primaryRes.data ? mapDbTransactionToApp(primaryRes.data) : null,
+        error: null,
+      };
+    }
+
+    if (isMissingColumnError(primaryRes.error)) {
+      const legacyPayload = mapAppTransactionToDb(
+        { ...tx, id: payload.id },
+        userId,
+        false
+      );
+      const retry = await supabase
+        .from('transactions')
+        .insert(legacyPayload)
+        .select(LEGACY_SELECT_COLS)
+        .single();
+      return {
+        data: retry.data ? mapDbTransactionToApp(retry.data) : null,
+        error: retry.error,
+      };
+    }
+
+    return { data: null, error: primaryRes.error };
+  } catch (error) {
+    return { data: null, error };
   }
-
-  return { error };
 }
 
 export async function updateCloudTransaction(tx, userId) {
-  if (!supabase || !userId) return { error: null };
-  const payload = mapAppTransactionToDb(tx, userId, true);
-  const { error } = await supabase
-    .from('transactions')
-    .update(payload)
-    .eq('id', tx.id)
-    .eq('user_id', userId);
+  if (!supabase || !userId) return { data: null, error: null };
 
-  if (error && isMissingColumnError(error)) {
-    const legacyPayload = mapAppTransactionToDb(tx, userId, false);
-    const retry = await supabase
+  try {
+    const payload = mapAppTransactionToDb(tx, userId, true);
+    const primaryRes = await supabase
       .from('transactions')
-      .update(legacyPayload)
-      .eq('id', tx.id)
-      .eq('user_id', userId);
-    return { error: retry.error };
-  }
+      .update(payload)
+      .eq('id', payload.id)
+      .eq('user_id', userId)
+      .select(FULL_SELECT_COLS)
+      .maybeSingle();
 
-  return { error };
+    if (!primaryRes.error) {
+      return {
+        data: primaryRes.data ? mapDbTransactionToApp(primaryRes.data) : null,
+        error: null,
+      };
+    }
+
+    if (isMissingColumnError(primaryRes.error)) {
+      const legacyPayload = mapAppTransactionToDb(
+        { ...tx, id: payload.id },
+        userId,
+        false
+      );
+      const retry = await supabase
+        .from('transactions')
+        .update(legacyPayload)
+        .eq('id', legacyPayload.id)
+        .eq('user_id', userId)
+        .select(LEGACY_SELECT_COLS)
+        .maybeSingle();
+      return {
+        data: retry.data ? mapDbTransactionToApp(retry.data) : null,
+        error: retry.error,
+      };
+    }
+
+    return { data: null, error: primaryRes.error };
+  } catch (error) {
+    return { data: null, error };
+  }
 }
 
 export async function deleteCloudTransaction(txId, userId) {
   if (!supabase || !userId) return { error: null };
-  const { error } = await supabase
-    .from('transactions')
-    .delete()
-    .eq('id', txId)
-    .eq('user_id', userId);
-  return { error };
+  try {
+    const { error } = await supabase
+      .from('transactions')
+      .delete()
+      .eq('id', txId)
+      .eq('user_id', userId);
+    return { error };
+  } catch (error) {
+    return { error };
+  }
 }
 
 export async function clearAllCloudUserData(userId) {
   if (!supabase || !userId) return { error: null };
-  const [txRes, catRes] = await Promise.all([
-    supabase.from('transactions').delete().eq('user_id', userId),
-    supabase.from('custom_categories').delete().eq('user_id', userId),
-  ]);
-  return { error: txRes.error || catRes.error || null };
+  try {
+    const [txRes, catRes] = await Promise.all([
+      supabase.from('transactions').delete().eq('user_id', userId),
+      supabase.from('custom_categories').delete().eq('user_id', userId),
+    ]);
+    return { error: txRes.error || catRes.error || null };
+  } catch (error) {
+    return { error };
+  }
 }
 
 export async function fetchCloudCustomCategories(userId) {
   if (!supabase || !userId) return { data: null, error: null };
 
-  const { data, error } = await supabase
-    .from('custom_categories')
-    .select('id, user_id, type, name, icon')
-    .eq('user_id', userId);
+  try {
+    const { data, error } = await supabase
+      .from('custom_categories')
+      .select('id, user_id, type, name, icon')
+      .eq('user_id', userId);
 
-  if (error) return { data: null, error };
+    if (error) return { data: null, error };
 
-  const grouped = { expense: [], income: [] };
-  for (const row of data || []) {
-    const bucket = row.type === 'income' ? 'income' : 'expense';
-    grouped[bucket].push({
-      id: row.id,
-      name: row.name,
-      icon: row.icon || 'Tag',
-      badgeClass: getCategoryBadgeClass(bucket),
-    });
+    const grouped = { expense: [], income: [] };
+    for (const row of data || []) {
+      const bucket = row.type === 'income' ? 'income' : 'expense';
+      grouped[bucket].push({
+        id: row.id,
+        name: row.name,
+        icon: row.icon || 'Tag',
+        badgeClass: getCategoryBadgeClass(bucket),
+      });
+    }
+
+    return { data: grouped, error: null };
+  } catch (error) {
+    return { data: null, error };
   }
-
-  return { data: grouped, error: null };
 }
 
 export async function insertCloudCustomCategory(category, type, userId) {
-  if (!supabase || !userId) return { error: null };
-  const { error } = await supabase.from('custom_categories').insert({
-    id: category.id,
-    user_id: userId,
-    type,
-    name: category.name,
-    icon: category.icon,
-  });
-  return { error };
+  if (!supabase || !userId) return { data: null, error: null };
+  try {
+    const dbId = resolveDbUuid(category.id);
+    const { data, error } = await supabase
+      .from('custom_categories')
+      .insert({
+        id: dbId,
+        user_id: userId,
+        type,
+        name: category.name,
+        icon: category.icon,
+      })
+      .select('id, type, name, icon')
+      .single();
+
+    if (error) return { data: null, error };
+    const bucket = data?.type === 'income' ? 'income' : 'expense';
+    return {
+      data: data
+        ? {
+            id: data.id,
+            name: data.name,
+            icon: data.icon || 'Tag',
+            badgeClass: getCategoryBadgeClass(bucket),
+          }
+        : null,
+      error: null,
+    };
+  } catch (error) {
+    return { data: null, error };
+  }
+}
+
+export async function syncCloudUserProfile(profile) {
+  if (!supabase || !profile) return { error: null };
+  try {
+    const { error } = await supabase.auth.updateUser({
+      data: {
+        full_name: profile.name,
+        primary_currency: profile.primaryCurrency,
+        secondary_currency: profile.secondaryCurrency,
+        currency_mode: profile.currencyMode === 'single' ? 'single' : 'dual',
+      },
+    });
+    return { error };
+  } catch (error) {
+    return { error };
+  }
 }

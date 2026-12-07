@@ -6,6 +6,15 @@ import ResetPasswordScreen from './components/ResetPasswordScreen';
 import SignUpScreen from './components/SignUpScreen';
 import VerifyEmailScreen from './components/VerifyEmailScreen';
 import { CUSTOM_CATEGORIES_STORAGE_KEY } from './data/categories';
+import { syncCloudUserProfile } from './data/cloudSync';
+import {
+  clearOfflineUserStorage,
+  enqueueOfflineOperation,
+  isLikelyNetworkError,
+  readOfflineCache,
+  readOfflineQueue,
+  writeOfflineCache,
+} from './data/offlineStore';
 import {
   TRANSACTIONS_STORAGE_KEY,
   resetSampleTransactions,
@@ -163,21 +172,40 @@ function persistUserProfile(profile) {
   try {
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
     localStorage.setItem(SESSION_STORAGE_KEY, 'active');
+    if (profile?.id) {
+      writeOfflineCache(profile.id, { profile });
+    }
   } catch {
     // Ignore storage errors
   }
 }
 
+function getCachedBootUser() {
+  if (!hasActiveSession()) return null;
+  const stored = readStoredUser();
+  if (!stored) return null;
+  if (stored.id) {
+    const cached = readOfflineCache(stored.id);
+    if (cached?.profile) {
+      return { ...stored, ...cached.profile, id: stored.id };
+    }
+  }
+  return stored;
+}
+
+function isBrowserOffline() {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
 function AppContent() {
+  const initialCachedUser = getCachedBootUser();
   const [theme, setTheme] = useState(getInitialTheme);
-  const [authChecking, setAuthChecking] = useState(isSupabaseConfigured);
-  const [activeUser, setActiveUser] = useState(() =>
-    !isSupabaseConfigured && hasActiveSession() ? readStoredUser() : null
+  const [authChecking, setAuthChecking] = useState(
+    () => isSupabaseConfigured && !initialCachedUser
   );
+  const [activeUser, setActiveUser] = useState(() => initialCachedUser);
   const [screen, setScreen] = useState(() =>
-    !isSupabaseConfigured && hasActiveSession() && readStoredUser()
-      ? 'dashboard'
-      : 'login'
+    initialCachedUser ? 'dashboard' : 'login'
   );
   const [pendingVerificationEmail, setPendingVerificationEmail] = useState('');
   const [rememberedEmail, setRememberedEmail] = useState(readRememberedEmail);
@@ -233,7 +261,16 @@ function AppContent() {
           setActiveUser(null);
           setScreen('verify-email');
         } else {
-          const profile = mapSupabaseUserToProfile(session.user);
+          let profile = mapSupabaseUserToProfile(session.user);
+          const hasPendingProfileSync = readOfflineQueue(profile.id).some(
+            (item) => item.op === 'profile_update'
+          );
+          if (hasPendingProfileSync) {
+            const cached = readOfflineCache(profile.id);
+            if (cached?.profile) {
+              profile = { ...profile, ...cached.profile, id: profile.id };
+            }
+          }
           persistUserProfile(profile);
           setActiveUser(profile);
           setScreen((prev) =>
@@ -241,17 +278,51 @@ function AppContent() {
           );
         }
       } else {
-        setActiveUser(null);
-        setScreen((prev) =>
-          prev === 'signup' || prev === 'verify-email' ? prev : 'login'
-        );
+        const cachedUser = getCachedBootUser();
+        const keepOfflineSession =
+          eventName !== 'SIGNED_OUT' &&
+          Boolean(cachedUser) &&
+          isBrowserOffline();
+
+        if (keepOfflineSession) {
+          setActiveUser(cachedUser);
+          setScreen('dashboard');
+        } else {
+          setActiveUser(null);
+          setScreen((prev) =>
+            prev === 'signup' || prev === 'verify-email' ? prev : 'login'
+          );
+        }
       }
       setAuthChecking(false);
     };
 
-    supabase.auth.getSession().then(({ data }) => {
-      applySession(data?.session || null, 'INITIAL_SESSION');
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data, error }) => {
+        if (error && isLikelyNetworkError(error)) {
+          const cachedUser = getCachedBootUser();
+          if (cachedUser && mounted) {
+            setActiveUser(cachedUser);
+            setScreen('dashboard');
+            setAuthChecking(false);
+            return;
+          }
+        }
+        applySession(data?.session || null, 'INITIAL_SESSION');
+      })
+      .catch(() => {
+        if (!mounted) return;
+        const cachedUser = getCachedBootUser();
+        if (cachedUser) {
+          setActiveUser(cachedUser);
+          setScreen('dashboard');
+        } else {
+          setActiveUser(null);
+          setScreen('login');
+        }
+        setAuthChecking(false);
+      });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
       (event, session) => {
@@ -354,32 +425,44 @@ function AppContent() {
   };
 
   const handleUpdateUser = async (updatedProfile) => {
-    try {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(updatedProfile));
-    } catch {
-      // Ignore storage errors
-    }
+    persistUserProfile(updatedProfile);
     setActiveUser(updatedProfile);
 
-    if (isSupabaseConfigured && supabase) {
-      await supabase.auth.updateUser({
-        data: {
-          full_name: updatedProfile.name,
-          primary_currency: updatedProfile.primaryCurrency,
-          secondary_currency: updatedProfile.secondaryCurrency,
-          currency_mode:
-            updatedProfile.currencyMode === 'single' ? 'single' : 'dual',
-        },
-      });
+    if (isSupabaseConfigured && supabase && updatedProfile?.id) {
+      if (isBrowserOffline()) {
+        enqueueOfflineOperation(updatedProfile.id, {
+          op: 'profile_update',
+          entityId: updatedProfile.id,
+          payload: updatedProfile,
+        });
+        return;
+      }
+
+      const { error } = await syncCloudUserProfile(updatedProfile);
+      if (error && isLikelyNetworkError(error)) {
+        enqueueOfflineOperation(updatedProfile.id, {
+          op: 'profile_update',
+          entityId: updatedProfile.id,
+          payload: updatedProfile,
+        });
+      }
     }
   };
 
   const handleLogout = async () => {
-    if (isSupabaseConfigured && supabase) {
-      await supabase.auth.signOut();
+    const closingUserId = activeUser?.id || readStoredUser()?.id || null;
+    if (isSupabaseConfigured && supabase && !isBrowserOffline()) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Ignore network errors during sign out
+      }
     }
     try {
       localStorage.removeItem(SESSION_STORAGE_KEY);
+      if (closingUserId) {
+        clearOfflineUserStorage(closingUserId);
+      }
       if (isSupabaseConfigured) {
         localStorage.removeItem(USER_STORAGE_KEY);
         localStorage.removeItem(TRANSACTIONS_STORAGE_KEY);

@@ -402,7 +402,13 @@ function sanitizeTransaction(tx, index) {
     currency:
       typeof tx.currency === 'string' && tx.currency ? tx.currency : 'KWD',
     date: dateStr,
+    ...(tx.syncStatus === 'pending' ? { syncStatus: 'pending' } : {}),
   };
+}
+
+export function sanitizeTransactionList(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((tx, idx) => sanitizeTransaction(tx, idx)).filter(Boolean);
 }
 
 export function loadOrSeedTransactions(primaryCurrency, secondaryCurrency) {

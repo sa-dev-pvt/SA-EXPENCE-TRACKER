@@ -1,6 +1,7 @@
-import { Landmark, Wallet } from 'lucide-react';
+import { Clock, Landmark, Wallet } from 'lucide-react';
 import { resolveCategoryMeta } from '../data/categories';
 import { formatCurrencyValue } from '../data/currencies';
+import { isOfflineTempId } from '../data/offlineStore';
 import { resolveTransactionPocket } from '../data/transactions';
 import { formatDisplayDate } from '../utils/dateUtils';
 
@@ -23,6 +24,8 @@ export default function TransactionRow({
     transaction;
   const isIncome = type === 'income';
   const isTransfer = type === 'transfer';
+  const isPendingSync =
+    transaction.syncStatus === 'pending' || isOfflineTempId(transaction.id);
   const pocket = resolveTransactionPocket(transaction);
   const categoryMeta = resolveCategoryMeta(category, type, customCategories);
   const CategoryIcon = categoryMeta.IconComponent;
@@ -54,9 +57,9 @@ export default function TransactionRow({
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <p
-            className={`truncate font-semibold text-slate-900 dark:text-white ${
+            className={`min-w-0 truncate font-semibold text-slate-900 dark:text-white ${
               compact ? 'text-[13px] md:text-sm' : 'text-sm'
             }`}
           >
@@ -85,6 +88,13 @@ export default function TransactionRow({
               className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${modeStyle}`}
             >
               {paymentMode}
+            </span>
+          )}
+
+          {isPendingSync && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-200/90 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300">
+              <Clock className="h-2.5 w-2.5" aria-hidden="true" />
+              Pending Sync
             </span>
           )}
         </div>
