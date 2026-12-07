@@ -452,6 +452,16 @@ export default function SettingsTab({
         </button>
       </div>
 
+      {/* App Version & Attribution Footer */}
+      <footer className="pt-2 pb-1 text-center">
+        <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+          SA Expence Tracker • v1.1.0
+        </p>
+        <p className="mt-0.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+          Powered by SA Dev
+        </p>
+      </footer>
+
       {/* Clear All Data Confirmation Modal */}
       {isClearModalOpen && (
         <div

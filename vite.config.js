@@ -53,6 +53,7 @@ export default defineConfig({
           '**/*.{js,css,html,ico,png,svg,webmanifest,woff,woff2,ttf}',
         ],
         navigateFallback: 'index.html',
+        navigateFallbackDenylist: [/^\/\.well-known\//],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,

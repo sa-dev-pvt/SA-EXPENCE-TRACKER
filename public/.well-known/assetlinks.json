@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.sa_expence_tracker.twa",
+      "sha256_cert_fingerprints": [
+        "BF:6A:3F:33:D8:D7:73:09:CA:D0:D5:BC:C5:14:93:51:1A:29:59:56:02:8A:74:93:43:72:1B:11:D9:2E:A4:88"
+      ]
+    }
+  }
+]
