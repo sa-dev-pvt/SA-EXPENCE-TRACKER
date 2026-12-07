@@ -18,8 +18,8 @@ export default defineConfig({
         'icon-maskable-512x512.png',
       ],
       manifest: {
-        name: 'SA EXPENCE TRACKER',
-        short_name: 'SA Expense',
+        name: 'SA Expence Tracker',
+        short_name: 'SA Expence',
         description: 'Personal Multi-Currency Expense & Financial Tracker',
         start_url: '/',
         scope: '/',
