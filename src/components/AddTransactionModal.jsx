@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Calendar, Check, Landmark, Plus, Trash2, Wallet, X } from 'lucide-react';
 import {
   CURATED_CUSTOM_ICONS,
@@ -86,6 +86,8 @@ function TransactionSheetContent({
   const [noteInput, setNoteInput] = useState(() =>
     getInitialNote(editingTransaction, customCategories)
   );
+  const scrollContainerRef = useRef(null);
+
   const [error, setError] = useState('');
 
   // Custom Category inline creator state
@@ -145,11 +147,13 @@ function TransactionSheetContent({
     const parsedAmount = Number.parseFloat(amountInput);
     if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setError('Please enter a valid amount greater than 0.');
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     if (!date) {
       setError('Please select a valid date.');
+      scrollContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -179,11 +183,11 @@ function TransactionSheetContent({
 
   return (
     <div
-      className="animate-screen-enter box-border relative flex max-h-[92dvh] w-full max-w-full flex-col overflow-x-hidden overflow-y-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl sm:max-h-[min(820px,calc(100dvh-3rem))] sm:max-w-[440px] sm:rounded-3xl dark:border-slate-800 dark:bg-slate-900"
+      className="animate-screen-enter box-border relative flex h-[100dvh] max-h-[100dvh] w-full max-w-full flex-col overflow-hidden bg-white shadow-2xl sm:h-auto sm:max-h-[min(820px,calc(100dvh-3rem))] sm:max-w-[440px] sm:rounded-3xl sm:border sm:border-slate-200 dark:bg-slate-900 sm:dark:border-slate-800"
       onClick={(e) => e.stopPropagation()}
     >
-      {/* Top Sheet Header */}
-      <div className="box-border flex w-full max-w-full shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-5 dark:border-slate-800">
+      {/* Fixed Top Header */}
+      <div className="box-border flex w-full max-w-full shrink-0 items-center justify-between gap-2 border-b border-slate-100 px-4 pt-[max(0.875rem,env(safe-area-inset-top))] pb-3.5 sm:px-5 sm:pt-3.5 dark:border-slate-800">
         <button
           type="button"
           onClick={onClose}
@@ -203,13 +207,17 @@ function TransactionSheetContent({
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
       </div>
 
-      {/* Scrollable Sheet Body */}
+      {/* Form: Scrollable Body + Pinned Bottom Footer */}
       <form
         onSubmit={handleSubmit}
         noValidate
-        className="box-border flex min-w-0 w-full max-w-full flex-1 flex-col overflow-x-hidden overflow-y-auto px-4 pt-4 pb-5 sm:px-5"
+        className="flex min-h-0 w-full max-w-full flex-1 flex-col overflow-hidden bg-inherit"
       >
-        <div className="min-w-0 w-full max-w-full space-y-4">
+        <div
+          ref={scrollContainerRef}
+          className="box-border min-w-0 w-full max-w-full flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-4 pt-4 pb-6 sm:px-5"
+        >
+          <div className="min-w-0 w-full max-w-full space-y-4">
           {/* Segmented Type Toggle: Expense (coral red) vs Income (#059669) */}
           <div
             role="tablist"
@@ -570,48 +578,49 @@ function TransactionSheetContent({
               className="h-11 min-w-0 w-full max-w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 text-base text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:bg-white focus:ring-2 focus:ring-[#059669]/20 focus:outline-none sm:text-sm dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-500 dark:focus:border-emerald-500 dark:focus:bg-slate-800"
             />
           </div>
-        </div>
-
-        {/* Action Buttons */}
-        <div className="mt-5 space-y-2.5 pt-2">
-          <button
-            type="submit"
-            className="flex h-12 w-full cursor-pointer items-center justify-center rounded-full bg-[#059669] px-5 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2 dark:shadow-emerald-950/50 dark:focus-visible:ring-offset-slate-900"
-          >
-            {isEditing ? 'Update Transaction' : 'Save Transaction'}
-          </button>
-
-          {isEditing && !confirmingDelete && (
-            <button
-              type="button"
-              onClick={() => setConfirmingDelete(true)}
-              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-rose-200 bg-rose-50 text-sm font-semibold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400 dark:hover:bg-rose-950/70"
-            >
-              <Trash2 className="h-4 w-4" aria-hidden="true" />
-              <span>Delete</span>
-            </button>
-          )}
-
-          {isEditing && confirmingDelete && (
-            <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50/80 p-2 dark:border-rose-900/60 dark:bg-rose-950/40">
-              <button
-                type="button"
-                onClick={() => setConfirmingDelete(false)}
-                className="h-10 flex-1 cursor-pointer rounded-xl bg-white text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => onDelete(editingTransaction.id)}
-                className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-600 text-xs font-semibold text-white transition hover:bg-rose-700"
-              >
-                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Confirm Delete</span>
-              </button>
             </div>
-          )}
-        </div>
+          </div>
+
+          {/* Pinned Bottom Action Bar */}
+          <div className="box-border w-full max-w-full shrink-0 space-y-2.5 border-t border-slate-200/80 bg-inherit px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] sm:px-5 dark:border-white/10">
+            <button
+              type="submit"
+              className="flex h-12 w-full cursor-pointer items-center justify-center rounded-full bg-[#059669] px-5 text-sm font-semibold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] focus-visible:ring-offset-2 dark:shadow-emerald-950/50 dark:focus-visible:ring-offset-slate-900"
+            >
+              {isEditing ? 'Update Transaction' : 'Save Transaction'}
+            </button>
+
+            {isEditing && !confirmingDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmingDelete(true)}
+                className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full border border-rose-200 bg-rose-50 text-sm font-semibold text-rose-600 transition hover:bg-rose-100 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400 dark:hover:bg-rose-950/70"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+                <span>Delete</span>
+              </button>
+            )}
+
+            {isEditing && confirmingDelete && (
+              <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50/80 p-2 dark:border-rose-900/60 dark:bg-rose-950/40">
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(false)}
+                  className="h-10 flex-1 cursor-pointer rounded-xl bg-white text-xs font-semibold text-slate-700 transition hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDelete(editingTransaction.id)}
+                  className="flex h-10 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-rose-600 text-xs font-semibold text-white transition hover:bg-rose-700"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Confirm Delete</span>
+                </button>
+              </div>
+            )}
+          </div>
       </form>
     </div>
   );
