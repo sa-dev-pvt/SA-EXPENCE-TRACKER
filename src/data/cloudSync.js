@@ -26,13 +26,23 @@ function isMissingColumnError(error) {
   );
 }
 
-function mapDbTransactionToApp(row) {
+function mapDbTransactionToApp(row, fallbackMeta = null) {
   const validType =
     row.type === 'income' || row.type === 'transfer' ? row.type : 'expense';
   const validPocket =
-    row.pocket === 'wallet' || row.pocket === 'bank' ? row.pocket : 'bank';
+    row.pocket === 'wallet' || row.pocket === 'bank'
+      ? row.pocket
+      : fallbackMeta?.pocket === 'wallet' || fallbackMeta?.pocket === 'bank'
+        ? fallbackMeta.pocket
+        : row.payment_mode === 'Cash'
+          ? 'wallet'
+          : undefined;
   const validSlot =
-    row.slot === 'primary' || row.slot === 'secondary' ? row.slot : 'primary';
+    row.slot === 'primary' || row.slot === 'secondary'
+      ? row.slot
+      : fallbackMeta?.slot === 'primary' || fallbackMeta?.slot === 'secondary'
+        ? fallbackMeta.slot
+        : undefined;
 
   return {
     id: row.id,
@@ -44,8 +54,8 @@ function mapDbTransactionToApp(row) {
     note: row.note || '',
     date: row.date,
     paymentMode: row.payment_mode || 'Card',
-    pocket: validPocket,
-    slot: validSlot,
+    ...(validPocket ? { pocket: validPocket } : {}),
+    ...(validSlot ? { slot: validSlot } : {}),
   };
 }
 
@@ -127,7 +137,9 @@ export async function insertCloudTransaction(tx, userId) {
 
     if (!primaryRes.error) {
       return {
-        data: primaryRes.data ? mapDbTransactionToApp(primaryRes.data) : null,
+        data: primaryRes.data
+          ? mapDbTransactionToApp(primaryRes.data, tx)
+          : null,
         error: null,
       };
     }
@@ -144,7 +156,7 @@ export async function insertCloudTransaction(tx, userId) {
         .select(LEGACY_SELECT_COLS)
         .single();
       return {
-        data: retry.data ? mapDbTransactionToApp(retry.data) : null,
+        data: retry.data ? mapDbTransactionToApp(retry.data, tx) : null,
         error: retry.error,
       };
     }
@@ -170,7 +182,9 @@ export async function updateCloudTransaction(tx, userId) {
 
     if (!primaryRes.error) {
       return {
-        data: primaryRes.data ? mapDbTransactionToApp(primaryRes.data) : null,
+        data: primaryRes.data
+          ? mapDbTransactionToApp(primaryRes.data, tx)
+          : null,
         error: null,
       };
     }
@@ -189,7 +203,7 @@ export async function updateCloudTransaction(tx, userId) {
         .select(LEGACY_SELECT_COLS)
         .maybeSingle();
       return {
-        data: retry.data ? mapDbTransactionToApp(retry.data) : null,
+        data: retry.data ? mapDbTransactionToApp(retry.data, tx) : null,
         error: retry.error,
       };
     }

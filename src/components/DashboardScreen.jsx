@@ -154,6 +154,7 @@ export default function DashboardScreen({
   const syncedTimerRef = useRef(null);
   const transactionsRef = useRef(transactions);
   const customCategoriesRef = useRef(customCategories);
+  const inFlightMutationsRef = useRef(new Map());
 
   useEffect(() => {
     profileRef.current = profile;
@@ -233,7 +234,11 @@ export default function DashboardScreen({
           const res = await insertCloudTransaction(item.payload, userId);
           opError = res.error;
           if (!opError && res.data) {
-            const confirmedTx = res.data;
+            const confirmedTx = {
+              ...res.data,
+              pocket: res.data.pocket || item.payload.pocket,
+              slot: res.data.slot || item.payload.slot,
+            };
             remapQueuedIds(
               userId,
               item.entityId,
@@ -296,7 +301,11 @@ export default function DashboardScreen({
           const latestQueue = readOfflineQueue(userId);
           const mergedTxs = mergeQueuedChangesIntoTransactions(
             txRes.data,
-            latestQueue
+            latestQueue,
+            {
+              localTransactions: transactionsRef.current,
+              inFlightMutations: inFlightMutationsRef.current,
+            }
           );
           setTransactions(mergedTxs);
           saveTransactions(mergedTxs);
@@ -561,54 +570,35 @@ export default function DashboardScreen({
       }
 
       writeOfflineCache(profile.id, { profile, transactions: sorted });
+      inFlightMutationsRef.current.set(resolvedTx.id, {
+        op: isUpdate ? 'update' : 'create',
+        tx: resolvedTx,
+      });
 
       const op = isUpdate
         ? updateCloudTransaction(resolvedTx, profile.id)
         : insertCloudTransaction(resolvedTx, profile.id);
 
       op.then(({ data: confirmedTx, error }) => {
-        if (error) {
-          if (isLikelyNetworkError(error)) {
-            const fallbackId = isUpdate ? resolvedTx.id : createOfflineTempId();
-            const queuedTx = {
-              ...resolvedTx,
-              id: fallbackId,
-              syncStatus: 'pending',
-            };
-            const nextQueue = enqueueOfflineOperation(profile.id, {
-              op: isUpdate ? 'update' : 'create',
-              entityId: fallbackId,
-              payload: queuedTx,
-            });
-            setTransactions((prev) => {
-              const swapped = prev.map((tx) =>
-                tx.id === resolvedTx.id ? queuedTx : tx
-              );
-              const marked = applyPendingStatusMarkers(swapped, nextQueue);
-              saveTransactions(marked);
-              writeOfflineCache(profile.id, {
-                profile: profileRef.current,
-                transactions: marked,
-              });
-              return marked;
-            });
-            setPendingCount(nextQueue.length);
-            setIsOnline(false);
-          } else {
-            setSyncError(`Failed to sync transaction: ${error.message}`);
-          }
-          return;
-        }
+        inFlightMutationsRef.current.delete(resolvedTx.id);
 
-        if (confirmedTx) {
+        if (error) {
+          const fallbackId = isUpdate ? resolvedTx.id : createOfflineTempId();
+          const queuedTx = {
+            ...resolvedTx,
+            id: fallbackId,
+            syncStatus: 'pending',
+          };
+          const nextQueue = enqueueOfflineOperation(profile.id, {
+            op: isUpdate ? 'update' : 'create',
+            entityId: fallbackId,
+            payload: queuedTx,
+          });
           setTransactions((prev) => {
-            const updated = prev.map((tx) =>
-              tx.id === resolvedTx.id ? confirmedTx : tx
+            const swapped = prev.map((tx) =>
+              tx.id === resolvedTx.id ? queuedTx : tx
             );
-            const marked = applyPendingStatusMarkers(
-              updated,
-              readOfflineQueue(profile.id)
-            );
+            const marked = applyPendingStatusMarkers(swapped, nextQueue);
             saveTransactions(marked);
             writeOfflineCache(profile.id, {
               profile: profileRef.current,
@@ -616,7 +606,41 @@ export default function DashboardScreen({
             });
             return marked;
           });
+          setPendingCount(nextQueue.length);
+
+          if (isLikelyNetworkError(error)) {
+            setIsOnline(false);
+          } else {
+            setSyncError(
+              `Failed to sync transaction: ${error.message}. Saved locally in Pending Sync.`
+            );
+          }
+          return;
         }
+
+        const resolvedConfirmed = confirmedTx
+          ? {
+              ...confirmedTx,
+              pocket: confirmedTx.pocket || resolvedTx.pocket,
+              slot: confirmedTx.slot || resolvedTx.slot,
+            }
+          : resolvedTx;
+
+        setTransactions((prev) => {
+          const updated = prev.map((tx) =>
+            tx.id === resolvedTx.id ? resolvedConfirmed : tx
+          );
+          const marked = applyPendingStatusMarkers(
+            updated,
+            readOfflineQueue(profile.id)
+          );
+          saveTransactions(marked);
+          writeOfflineCache(profile.id, {
+            profile: profileRef.current,
+            transactions: marked,
+          });
+          return marked;
+        });
       });
     }
   };
@@ -648,18 +672,25 @@ export default function DashboardScreen({
         return;
       }
 
+      inFlightMutationsRef.current.set(txId, { op: 'delete' });
+
       deleteCloudTransaction(txId, profile.id).then(({ error }) => {
+        inFlightMutationsRef.current.delete(txId);
+
         if (error) {
+          const nextQueue = enqueueOfflineOperation(profile.id, {
+            op: 'delete',
+            entityId: txId,
+            payload: null,
+          });
+          setPendingCount(nextQueue.length);
+
           if (isLikelyNetworkError(error)) {
-            const nextQueue = enqueueOfflineOperation(profile.id, {
-              op: 'delete',
-              entityId: txId,
-              payload: null,
-            });
-            setPendingCount(nextQueue.length);
             setIsOnline(false);
           } else {
-            setSyncError(`Failed to delete cloud transaction: ${error.message}`);
+            setSyncError(
+              `Failed to delete cloud transaction: ${error.message}. Queued for retry.`
+            );
           }
         }
       });

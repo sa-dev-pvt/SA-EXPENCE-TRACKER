@@ -300,15 +300,16 @@ export function resolveTransactionSlot(
   primaryCurrency,
   secondaryCurrency
 ) {
+  if (secondaryCurrency && primaryCurrency !== secondaryCurrency) {
+    if (tx?.currency === secondaryCurrency) {
+      return 'secondary';
+    }
+    if (tx?.currency === primaryCurrency) {
+      return 'primary';
+    }
+  }
   if (tx?.slot === 'primary' || tx?.slot === 'secondary') {
     return tx.slot;
-  }
-  if (
-    secondaryCurrency &&
-    primaryCurrency !== secondaryCurrency &&
-    tx?.currency === secondaryCurrency
-  ) {
-    return 'secondary';
   }
   return 'primary';
 }

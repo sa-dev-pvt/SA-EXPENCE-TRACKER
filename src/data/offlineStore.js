@@ -262,8 +262,39 @@ export function applyPendingStatusMarkers(transactions, queue) {
   });
 }
 
-export function mergeQueuedChangesIntoTransactions(serverTransactions, queue) {
-  let merged = [...(serverTransactions || [])];
+export function mergeQueuedChangesIntoTransactions(
+  serverTransactions,
+  queue,
+  { localTransactions = [], inFlightMutations = null } = {}
+) {
+  const localById = new Map();
+  for (const tx of localTransactions || []) {
+    if (tx?.id) localById.set(tx.id, tx);
+  }
+
+  let merged = (serverTransactions || []).map((serverTx) => {
+    const localTx = localById.get(serverTx.id);
+    if (!localTx) return serverTx;
+    return {
+      ...serverTx,
+      pocket: serverTx.pocket || localTx.pocket,
+      slot: serverTx.slot || localTx.slot,
+    };
+  });
+
+  if (inFlightMutations && typeof inFlightMutations.forEach === 'function') {
+    inFlightMutations.forEach((entry, id) => {
+      if (entry.op === 'delete') {
+        merged = merged.filter((tx) => tx.id !== id);
+      } else if ((entry.op === 'create' || entry.op === 'update') && entry.tx) {
+        const exists = merged.some((tx) => tx.id === id);
+        merged = exists
+          ? merged.map((tx) => (tx.id === id ? entry.tx : tx))
+          : [entry.tx, ...merged];
+      }
+    });
+  }
+
   for (const item of queue || []) {
     if (item.op === 'clear_all') {
       merged = [];
