@@ -72,8 +72,26 @@ export default function SettingsTab({
   onLogout,
 }) {
   const isSingleMode = user.currencyMode === 'single';
+  const distinctTxCurrencies = Array.from(
+    new Set(transactions.map((tx) => tx.currency).filter(Boolean))
+  );
+  const showExportCurrencyFilter =
+    !isSingleMode || distinctTxCurrencies.length > 1;
+
+  const filterCodes = (() => {
+    const set = new Set([
+      user.primaryCurrency,
+      user.secondaryCurrency,
+      ...distinctTxCurrencies,
+    ]);
+    if (set.has('INR') && set.has('KWD')) {
+      return ['INR', 'KWD'];
+    }
+    return Array.from(set).slice(0, 2);
+  })();
+
   const [exportScope, setExportScope] = useState('month');
-  const [exportCurrency, setExportCurrency] = useState('both');
+  const [exportCurrency, setExportCurrency] = useState('all');
   const [currencySaved, setCurrencySaved] = useState(false);
   const [exportStatus, setExportStatus] = useState('');
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
@@ -111,34 +129,43 @@ export default function SettingsTab({
     showSavedBadge();
   };
 
+  const activeExportFilter =
+    exportCurrency === 'all' || filterCodes.includes(exportCurrency)
+      ? exportCurrency
+      : 'all';
+
+  const resolvedExportFilter = showExportCurrencyFilter
+    ? activeExportFilter
+    : user.primaryCurrency;
+
   const handleExportExcel = async () => {
     const { exportTransactionsToExcel } = await import(
       '../utils/exportReports'
     );
-    const count = exportTransactionsToExcel({
+    const { count, filename } = exportTransactionsToExcel({
       user,
       transactions,
       customCategories,
       scope: exportScope,
       selectedMonth,
-      currencyFilter: isSingleMode ? 'primary' : exportCurrency,
+      currencyFilter: resolvedExportFilter,
     });
-    setExportStatus(`Downloaded Excel report (${count} entries).`);
-    setTimeout(() => setExportStatus(''), 3000);
+    setExportStatus(`Downloaded ${filename} (${count} entries).`);
+    setTimeout(() => setExportStatus(''), 3500);
   };
 
   const handleExportPdf = async () => {
     const { exportTransactionsToPdf } = await import('../utils/exportReports');
-    const count = exportTransactionsToPdf({
+    const { count, filename } = exportTransactionsToPdf({
       user,
       transactions,
       customCategories,
       scope: exportScope,
       selectedMonth,
-      currencyFilter: isSingleMode ? 'primary' : exportCurrency,
+      currencyFilter: resolvedExportFilter,
     });
-    setExportStatus(`Downloaded PDF statement (${count} entries).`);
-    setTimeout(() => setExportStatus(''), 3000);
+    setExportStatus(`Downloaded ${filename} (${count} entries).`);
+    setTimeout(() => setExportStatus(''), 3500);
   };
 
   const handleConfirmClearAll = async () => {
@@ -318,24 +345,26 @@ export default function SettingsTab({
           </div>
         </div>
 
-        {/* Currency Selector (Dual Mode Only) */}
-        {!isSingleMode && (
+        {/* Currency Filter (Dual Mode or Multi-Currency Data) */}
+        {showExportCurrencyFilter && (
           <div>
             <span className="mb-1.5 block text-[11px] font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-              Currencies Included
+              Currency Filter
             </span>
-            <div className="grid grid-cols-3 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
+            <div className="grid grid-cols-3 gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-800">
               {[
-                { key: 'primary', label: user.primaryCurrency },
-                { key: 'secondary', label: user.secondaryCurrency },
-                { key: 'both', label: 'Both' },
+                { key: 'all', label: 'All (Separated)' },
+                ...filterCodes.map((code) => ({
+                  key: code,
+                  label: `${code} Only`,
+                })),
               ].map((opt) => (
                 <button
                   key={opt.key}
                   type="button"
                   onClick={() => setExportCurrency(opt.key)}
-                  className={`cursor-pointer rounded-full py-1.5 text-xs font-semibold transition ${
-                    exportCurrency === opt.key
+                  className={`cursor-pointer truncate rounded-full px-1.5 py-1.5 text-[11px] font-semibold transition ${
+                    activeExportFilter === opt.key
                       ? 'bg-[#059669] text-white shadow-xs'
                       : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                   }`}

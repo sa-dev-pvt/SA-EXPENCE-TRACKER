@@ -193,6 +193,10 @@ export function getCurrencySummary(code) {
   return `${currency.code} (${currency.symbol}) - ${currency.name}`;
 }
 
+export function getCurrencyName(code) {
+  return CURRENCY_MAP.get(code)?.name || code;
+}
+
 const THREE_DECIMAL_CURRENCIES = new Set([
   'BHD',
   'IQD',
