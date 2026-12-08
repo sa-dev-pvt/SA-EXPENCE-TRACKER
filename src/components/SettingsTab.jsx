@@ -3,6 +3,8 @@ import {
   AlertTriangle,
   Check,
   ChevronDown,
+  ChevronRight,
+  CircleQuestionMark,
   Cloud,
   Coins,
   FileSpreadsheet,
@@ -24,6 +26,7 @@ import {
 import { isSupabaseConfigured } from '../lib/supabase';
 import { formatMonthLabel } from '../utils/dateUtils';
 import BankAccountsEditor from './BankAccountsEditor';
+import HelpGuideModal from './HelpGuideModal';
 
 function SettingsCurrencySelect({ id, label, value, onChange }) {
   return (
@@ -125,6 +128,7 @@ export default function SettingsTab({
   const [isClearModalOpen, setIsClearModalOpen] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
   const [clearSuccess, setClearSuccess] = useState(false);
+  const [isHelpGuideOpen, setIsHelpGuideOpen] = useState(false);
 
   useEffect(() => {
     if (!isClearModalOpen) return undefined;
@@ -536,6 +540,29 @@ export default function SettingsTab({
         </button>
       </div>
 
+      {/* Help & Guide Card */}
+      <button
+        type="button"
+        onClick={() => setIsHelpGuideOpen(true)}
+        className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 text-left transition hover:border-emerald-200 hover:bg-emerald-50/40 active:scale-[0.99] dark:border-slate-800 dark:bg-slate-800/50 dark:hover:border-emerald-900/70 dark:hover:bg-emerald-950/20"
+      >
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-[#059669] dark:bg-emerald-950 dark:text-emerald-400">
+          <CircleQuestionMark className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-slate-900 dark:text-white">
+            Help &amp; Guide
+          </p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            How to use accounts, transfers, offline sync &amp; support
+          </p>
+        </div>
+        <ChevronRight
+          className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500"
+          aria-hidden="true"
+        />
+      </button>
+
       {/* App Version & Attribution Footer */}
       <footer className="pt-2 pb-1 text-center">
         <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -557,6 +584,11 @@ export default function SettingsTab({
           Privacy Policy
         </a>
       </footer>
+
+      <HelpGuideModal
+        isOpen={isHelpGuideOpen}
+        onClose={() => setIsHelpGuideOpen(false)}
+      />
 
       {/* Clear All Data Confirmation Modal */}
       {isClearModalOpen && (
