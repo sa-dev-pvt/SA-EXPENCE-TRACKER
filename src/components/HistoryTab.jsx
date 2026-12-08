@@ -1,11 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Calendar, ReceiptText, Search, X } from 'lucide-react';
 import {
+  getBanksForSlot,
   getPocketNameById,
   getTransferSummaryLabels,
-  hasInrConfigured,
-  isInrCurrency,
-  normalizeInrBanks,
   parseTransferPockets,
 } from '../data/bankAccounts';
 import { resolveCategoryMeta } from '../data/categories';
@@ -35,11 +33,12 @@ export default function HistoryTab({
   currencyMode = 'dual',
   transactions,
   customCategories,
-  inrBanks,
+  slotBanks,
   onEditTransaction,
 }) {
   const isSingleMode = currencyMode === 'single';
-  const normalizedBanks = normalizeInrBanks(inrBanks);
+  const primaryBanks = getBanksForSlot(slotBanks, 'primary');
+  const secondaryBanks = getBanksForSlot(slotBanks, 'secondary');
   const hasDuplicateCurrency =
     !isSingleMode && primaryCurrency === secondaryCurrency;
   const [currencySlot, setCurrencySlot] = useState('all');
@@ -49,33 +48,51 @@ export default function HistoryTab({
   const [modeFilter, setModeFilter] = useState('All');
   const [monthFilter, setMonthFilter] = useState('all');
 
-  const showInrBankFilters = isSingleMode
-    ? isInrCurrency(primaryCurrency)
-    : currencySlot === 'primary'
-      ? isInrCurrency(primaryCurrency)
-      : currencySlot === 'secondary'
-        ? isInrCurrency(secondaryCurrency)
-        : hasInrConfigured({ primaryCurrency, secondaryCurrency, currencyMode });
-
   const pocketFilters = useMemo(() => {
-    if (!showInrBankFilters) {
-      return [
+    if (isSingleMode || currencySlot === 'primary') {
+      const items = [
         { key: 'all', label: 'All Pockets' },
-        { key: 'bank', label: 'Bank' },
-        { key: 'wallet', label: 'Wallet' },
+        { key: 'bank', label: primaryBanks.bank1.name },
       ];
+      if (primaryBanks.bank2) {
+        items.push({ key: 'bank2', label: primaryBanks.bank2.name });
+      }
+      items.push({ key: 'wallet', label: 'Wallet' });
+      return items;
     }
 
+    if (currencySlot === 'secondary') {
+      const items = [
+        { key: 'all', label: 'All Pockets' },
+        { key: 'bank', label: secondaryBanks.bank1.name },
+      ];
+      if (secondaryBanks.bank2) {
+        items.push({ key: 'bank2', label: secondaryBanks.bank2.name });
+      }
+      items.push({ key: 'wallet', label: 'Wallet' });
+      return items;
+    }
+
+    const bank1Label =
+      primaryBanks.bank1.name === secondaryBanks.bank1.name
+        ? primaryBanks.bank1.name
+        : 'Bank 1';
     const items = [
       { key: 'all', label: 'All Pockets' },
-      { key: 'bank', label: normalizedBanks.bank1.name },
+      { key: 'bank', label: bank1Label },
     ];
-    if (normalizedBanks.bank2) {
-      items.push({ key: 'bank2', label: normalizedBanks.bank2.name });
+    if (primaryBanks.bank2 || secondaryBanks.bank2) {
+      const bank2Label =
+        primaryBanks.bank2 && secondaryBanks.bank2
+          ? primaryBanks.bank2.name === secondaryBanks.bank2.name
+            ? primaryBanks.bank2.name
+            : 'Bank 2'
+          : (primaryBanks.bank2 || secondaryBanks.bank2).name;
+      items.push({ key: 'bank2', label: bank2Label });
     }
     items.push({ key: 'wallet', label: 'Wallet' });
     return items;
-  }, [showInrBankFilters, normalizedBanks]);
+  }, [isSingleMode, currencySlot, primaryBanks, secondaryBanks]);
 
   const effectivePocketFilter = pocketFilters.some(
     (item) => item.key === pocketFilter
@@ -119,11 +136,9 @@ export default function HistoryTab({
         return false;
       }
       if (effectivePocketFilter !== 'all') {
+        const txBanks = getBanksForSlot(slotBanks, txSlot);
         if (tx.type === 'transfer') {
-          const { fromPocket, toPocket } = parseTransferPockets(
-            tx,
-            normalizedBanks
-          );
+          const { fromPocket, toPocket } = parseTransferPockets(tx, txBanks);
           if (
             fromPocket !== effectivePocketFilter &&
             toPocket !== effectivePocketFilter
@@ -131,7 +146,7 @@ export default function HistoryTab({
             return false;
           }
         } else if (
-          resolveTransactionPocket(tx, normalizedBanks) !== effectivePocketFilter
+          resolveTransactionPocket(tx, txBanks) !== effectivePocketFilter
         ) {
           return false;
         }
@@ -144,18 +159,19 @@ export default function HistoryTab({
       }
 
       if (q) {
+        const txBanks = getBanksForSlot(slotBanks, txSlot);
         const categoryName = resolveCategoryMeta(
           tx.category,
           tx.type,
           customCategories
         ).name.toLowerCase();
-        const txPocket = resolveTransactionPocket(tx, normalizedBanks);
+        const txPocket = resolveTransactionPocket(tx, txBanks);
         const pocketName =
           tx.type === 'transfer'
-            ? getTransferSummaryLabels(tx, normalizedBanks, {
+            ? getTransferSummaryLabels(tx, txBanks, {
                 includeDetails: true,
               }).summary.toLowerCase()
-            : getPocketNameById(txPocket, tx.currency, normalizedBanks, {
+            : getPocketNameById(txPocket, txBanks, {
                 includeDetails: true,
               }).toLowerCase();
         const haystack = [
@@ -185,7 +201,7 @@ export default function HistoryTab({
     secondaryCurrency,
     typeFilter,
     effectivePocketFilter,
-    normalizedBanks,
+    slotBanks,
     modeFilter,
     monthFilter,
     searchQuery,
@@ -450,15 +466,22 @@ export default function HistoryTab({
                 </div>
 
                 <div className="space-y-2">
-                  {group.items.map((tx) => (
-                    <TransactionRow
-                      key={tx.id}
-                      transaction={tx}
-                      customCategories={customCategories}
-                      inrBanks={normalizedBanks}
-                      onSelect={onEditTransaction}
-                    />
-                  ))}
+                  {group.items.map((tx) => {
+                    const txSlot = resolveTransactionSlot(
+                      tx,
+                      primaryCurrency,
+                      secondaryCurrency
+                    );
+                    return (
+                      <TransactionRow
+                        key={tx.id}
+                        transaction={tx}
+                        customCategories={customCategories}
+                        bankAccounts={getBanksForSlot(slotBanks, txSlot)}
+                        onSelect={onEditTransaction}
+                      />
+                    );
+                  })}
                 </div>
               </section>
             ))}

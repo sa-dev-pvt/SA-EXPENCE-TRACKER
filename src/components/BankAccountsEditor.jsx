@@ -1,20 +1,50 @@
 import { useState } from 'react';
 import { Check, Landmark, Plus, Trash2 } from 'lucide-react';
-import { normalizeInrBanks } from '../data/bankAccounts';
+import { normalizeBankAccounts } from '../data/bankAccounts';
 
-export default function InrBankAccountsEditor({
-  inrBanks,
+function getPlaceholders(currencyCode) {
+  const code = String(currencyCode || '').toUpperCase();
+  if (code === 'KWD') {
+    return {
+      bank1Name: 'e.g., KFH Bank, NBK, Salary Account',
+      bank1Details: 'e.g., Salary ••4521, Main Bank',
+      bank2Name: 'e.g., NBK Bank, Boubyan, Savings',
+      bank2Details: 'e.g., Family Savings, Secondary',
+    };
+  }
+  if (code === 'INR') {
+    return {
+      bank1Name: 'e.g., Federal Bank, NRE Account',
+      bank1Details: 'e.g., NRE ••4521, Salary',
+      bank2Name: 'e.g., Canara Bank, NRO Account',
+      bank2Details: 'e.g., NRO Savings, UPI',
+    };
+  }
+  return {
+    bank1Name: 'e.g., Main Bank, Checking',
+    bank1Details: 'e.g., Primary ••4521, Salary',
+    bank2Name: 'e.g., Savings Bank, Reserve',
+    bank2Details: 'e.g., Secondary Account',
+  };
+}
+
+export default function BankAccountsEditor({
+  bankAccounts,
+  currencyCode = 'KWD',
+  idPrefix = 'slot-bank',
   onSave,
   compact = false,
   showSaveButton = true,
   saveLabel = 'Save Bank Accounts',
 }) {
-  const initial = normalizeInrBanks(inrBanks);
+  const initial = normalizeBankAccounts(bankAccounts);
+  const placeholders = getPlaceholders(currencyCode);
+
   const [bank1Name, setBank1Name] = useState(initial.bank1.name);
   const [bank1Details, setBank1Details] = useState(initial.bank1.details);
   const [hasBank2, setHasBank2] = useState(Boolean(initial.bank2));
   const [bank2Name, setBank2Name] = useState(
-    initial.bank2?.name || 'Canara Bank'
+    initial.bank2?.name || 'Bank 2'
   );
   const [bank2Details, setBank2Details] = useState(
     initial.bank2?.details || ''
@@ -27,7 +57,7 @@ export default function InrBankAccountsEditor({
     nextB2Name = bank2Name,
     nextB2Details = bank2Details
   ) =>
-    normalizeInrBanks({
+    normalizeBankAccounts({
       bank1: {
         name: nextB1Name.trim() || 'Bank',
         details: nextB1Details.trim(),
@@ -61,7 +91,7 @@ export default function InrBankAccountsEditor({
 
   return (
     <form onSubmit={handleSubmit} className="min-w-0 w-full space-y-3">
-      {/* INR Bank Account 1 (Default) */}
+      {/* Bank Account 1 (Default) */}
       <div
         className={`rounded-2xl border border-slate-200/80 bg-white dark:border-slate-800 dark:bg-slate-900/70 ${
           compact ? 'p-3' : 'p-3.5'
@@ -73,7 +103,7 @@ export default function InrBankAccountsEditor({
               <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
             </span>
             <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-              INR Bank Account 1
+              {currencyCode} Bank Account 1
             </span>
           </div>
           <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
@@ -84,17 +114,17 @@ export default function InrBankAccountsEditor({
         <div className="space-y-2">
           <div>
             <label
-              htmlFor="inr-bank1-name"
+              htmlFor={`${idPrefix}-bank1-name`}
               className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
             >
               Bank Name
             </label>
             <input
-              id="inr-bank1-name"
+              id={`${idPrefix}-bank1-name`}
               type="text"
               value={bank1Name}
               onChange={(e) => setBank1Name(e.target.value)}
-              placeholder="e.g., Federal Bank, NRE Account"
+              placeholder={placeholders.bank1Name}
               maxLength={28}
               className="h-10 min-w-0 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-base font-medium text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:bg-white focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-500 dark:focus:bg-slate-800"
             />
@@ -102,17 +132,17 @@ export default function InrBankAccountsEditor({
 
           <div>
             <label
-              htmlFor="inr-bank1-details"
+              htmlFor={`${idPrefix}-bank1-details`}
               className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
             >
-              Account Details (Optional)
+              Details (Optional)
             </label>
             <input
-              id="inr-bank1-details"
+              id={`${idPrefix}-bank1-details`}
               type="text"
               value={bank1Details}
               onChange={(e) => setBank1Details(e.target.value)}
-              placeholder="e.g., NRE ••4521, Salary"
+              placeholder={placeholders.bank1Details}
               maxLength={36}
               className="h-10 min-w-0 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-base text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:bg-white focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-800/70 dark:text-white dark:placeholder-slate-500 dark:focus:bg-slate-800"
             />
@@ -120,7 +150,7 @@ export default function InrBankAccountsEditor({
         </div>
       </div>
 
-      {/* INR Bank Account 2 (Optional) */}
+      {/* Bank Account 2 (Optional) */}
       {hasBank2 ? (
         <div
           className={`rounded-2xl border border-emerald-200/80 bg-emerald-50/30 dark:border-emerald-900/50 dark:bg-emerald-950/20 ${
@@ -133,7 +163,7 @@ export default function InrBankAccountsEditor({
                 <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
               <span className="text-xs font-bold text-slate-800 dark:text-slate-100">
-                INR Bank Account 2
+                {currencyCode} Bank Account 2
               </span>
             </div>
 
@@ -150,17 +180,17 @@ export default function InrBankAccountsEditor({
           <div className="space-y-2">
             <div>
               <label
-                htmlFor="inr-bank2-name"
+                htmlFor={`${idPrefix}-bank2-name`}
                 className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
               >
                 Bank Name
               </label>
               <input
-                id="inr-bank2-name"
+                id={`${idPrefix}-bank2-name`}
                 type="text"
                 value={bank2Name}
                 onChange={(e) => setBank2Name(e.target.value)}
-                placeholder="e.g., Canara Bank, NRO Account"
+                placeholder={placeholders.bank2Name}
                 maxLength={28}
                 className="h-10 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-base font-medium text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
               />
@@ -168,17 +198,17 @@ export default function InrBankAccountsEditor({
 
             <div>
               <label
-                htmlFor="inr-bank2-details"
+                htmlFor={`${idPrefix}-bank2-details`}
                 className="mb-1 block text-[11px] font-medium text-slate-500 dark:text-slate-400"
               >
-                Account Details (Optional)
+                Details (Optional)
               </label>
               <input
-                id="inr-bank2-details"
+                id={`${idPrefix}-bank2-details`}
                 type="text"
                 value={bank2Details}
                 onChange={(e) => setBank2Details(e.target.value)}
-                placeholder="e.g., NRO Savings, UPI"
+                placeholder={placeholders.bank2Details}
                 maxLength={36}
                 className="h-10 min-w-0 w-full rounded-xl border border-slate-200 bg-white px-3 text-base text-slate-900 placeholder-slate-400 transition focus:border-[#059669] focus:outline-none sm:text-xs dark:border-slate-700 dark:bg-slate-900 dark:text-white dark:placeholder-slate-500"
               />

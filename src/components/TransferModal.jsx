@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import {
   getPocketNameById,
-  getPocketOptionsForCurrency,
+  getPocketOptionsForBanks,
   getTransferCategoryId,
   parseTransferPockets,
 } from '../data/bankAccounts';
@@ -23,7 +23,7 @@ function TransferSheetContent({
   currency,
   slot,
   slotLabel,
-  inrBanks,
+  bankAccounts,
   pocketBalances,
   bankBalance,
   walletBalance,
@@ -33,11 +33,11 @@ function TransferSheetContent({
   onClose,
 }) {
   const isEditing = Boolean(editingTransfer);
-  const pocketOptions = getPocketOptionsForCurrency(currency, inrBanks);
+  const pocketOptions = getPocketOptionsForBanks(bankAccounts);
   const hasTwoBanks = pocketOptions.length === 3;
 
   const initialPair = editingTransfer
-    ? parseTransferPockets(editingTransfer, inrBanks)
+    ? parseTransferPockets(editingTransfer, bankAccounts)
     : { fromPocket: 'bank', toPocket: 'wallet' };
 
   const [fromPocket, setFromPocket] = useState(initialPair.fromPocket);
@@ -131,8 +131,8 @@ function TransferSheetContent({
         : Number(parsedAmount.toFixed(decimals));
 
     const transferCat = getTransferCategoryId(fromPocket, toPocket);
-    const fromLabel = getPocketNameById(fromPocket, currency, inrBanks);
-    const toLabel = getPocketNameById(toPocket, currency, inrBanks);
+    const fromLabel = getPocketNameById(fromPocket, bankAccounts);
+    const toLabel = getPocketNameById(toPocket, bankAccounts);
     const defaultTitle =
       transferCat === 'bank_to_wallet'
         ? 'ATM Withdrawal / Cash'
@@ -155,7 +155,7 @@ function TransferSheetContent({
     });
   };
 
-  const bank1Name = getPocketNameById('bank', currency, inrBanks);
+  const bank1Name = getPocketNameById('bank', bankAccounts);
   const modalHeaderTitle = isEditing
     ? 'Edit Pocket Transfer'
     : hasTwoBanks
@@ -513,7 +513,7 @@ export default function TransferModal({
   currency,
   slot,
   slotLabel,
-  inrBanks,
+  bankAccounts,
   pocketBalances,
   bankBalance,
   walletBalance,
@@ -547,7 +547,7 @@ export default function TransferModal({
         currency={editingTransfer?.currency || currency}
         slot={editingTransfer?.slot || slot}
         slotLabel={slotLabel}
-        inrBanks={inrBanks}
+        bankAccounts={bankAccounts}
         pocketBalances={pocketBalances}
         bankBalance={bankBalance}
         walletBalance={walletBalance}

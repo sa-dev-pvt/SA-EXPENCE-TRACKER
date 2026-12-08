@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase';
-import { normalizeInrBanks } from './bankAccounts';
+import { normalizeSlotBanks } from './bankAccounts';
 import { createUuid } from './transactions';
 
 const FULL_SELECT_COLS =
@@ -316,7 +316,10 @@ export async function syncCloudUserProfile(profile) {
         primary_currency: profile.primaryCurrency,
         secondary_currency: profile.secondaryCurrency,
         currency_mode: profile.currencyMode === 'single' ? 'single' : 'dual',
-        inr_banks: normalizeInrBanks(profile.inrBanks),
+        slot_banks: normalizeSlotBanks(profile.slotBanks, profile.inrBanks, {
+          primaryCurrency: profile.primaryCurrency,
+          secondaryCurrency: profile.secondaryCurrency,
+        }),
       },
     });
     return { error };

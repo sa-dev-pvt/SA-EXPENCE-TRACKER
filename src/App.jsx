@@ -6,7 +6,7 @@ import PrivacyPolicyScreen from './components/PrivacyPolicyScreen';
 import ResetPasswordScreen from './components/ResetPasswordScreen';
 import SignUpScreen from './components/SignUpScreen';
 import VerifyEmailScreen from './components/VerifyEmailScreen';
-import { DEFAULT_INR_BANKS, normalizeInrBanks } from './data/bankAccounts';
+import { DEFAULT_SLOT_BANKS, normalizeSlotBanks } from './data/bankAccounts';
 import { CUSTOM_CATEGORIES_STORAGE_KEY } from './data/categories';
 import { syncCloudUserProfile } from './data/cloudSync';
 import {
@@ -116,23 +116,28 @@ function readStoredUser() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const primaryCurrency =
+        typeof parsed.primaryCurrency === 'string' && parsed.primaryCurrency
+          ? parsed.primaryCurrency
+          : 'KWD';
+      const secondaryCurrency =
+        typeof parsed.secondaryCurrency === 'string' &&
+        parsed.secondaryCurrency
+          ? parsed.secondaryCurrency
+          : 'INR';
       return {
         id: typeof parsed.id === 'string' ? parsed.id : null,
         name:
           typeof parsed.name === 'string' && parsed.name ? parsed.name : 'User',
         email: typeof parsed.email === 'string' ? parsed.email : '',
-        primaryCurrency:
-          typeof parsed.primaryCurrency === 'string' && parsed.primaryCurrency
-            ? parsed.primaryCurrency
-            : 'KWD',
-        secondaryCurrency:
-          typeof parsed.secondaryCurrency === 'string' &&
-          parsed.secondaryCurrency
-            ? parsed.secondaryCurrency
-            : 'INR',
+        primaryCurrency,
+        secondaryCurrency,
         currencyMode:
           parsed.currencyMode === 'single' ? 'single' : 'dual',
-        inrBanks: normalizeInrBanks(parsed.inrBanks),
+        slotBanks: normalizeSlotBanks(parsed.slotBanks, parsed.inrBanks, {
+          primaryCurrency,
+          secondaryCurrency,
+        }),
       };
     }
   } catch {
@@ -161,14 +166,19 @@ function mapSupabaseUserToProfile(supabaseUser) {
   const meta = supabaseUser.user_metadata || {};
   const email = supabaseUser.email || '';
   const fallbackName = email.split('@')[0] || 'User';
+  const primaryCurrency = meta.primary_currency || 'KWD';
+  const secondaryCurrency = meta.secondary_currency || 'INR';
   return {
     id: supabaseUser.id,
     name: meta.full_name || fallbackName,
     email,
-    primaryCurrency: meta.primary_currency || 'KWD',
-    secondaryCurrency: meta.secondary_currency || 'INR',
+    primaryCurrency,
+    secondaryCurrency,
     currencyMode: meta.currency_mode === 'single' ? 'single' : 'dual',
-    inrBanks: normalizeInrBanks(meta.inr_banks),
+    slotBanks: normalizeSlotBanks(meta.slot_banks, meta.inr_banks, {
+      primaryCurrency,
+      secondaryCurrency,
+    }),
   };
 }
 
@@ -388,9 +398,12 @@ function AppContent() {
             secondaryCurrency: stored?.secondaryCurrency || 'INR',
             currencyMode:
               stored?.currencyMode === 'single' ? 'single' : 'dual',
-            inrBanks: stored?.inrBanks
-              ? normalizeInrBanks(stored.inrBanks)
-              : DEFAULT_INR_BANKS,
+            slotBanks: stored?.slotBanks
+              ? normalizeSlotBanks(stored.slotBanks, stored.inrBanks, {
+                  primaryCurrency: stored?.primaryCurrency || 'KWD',
+                  secondaryCurrency: stored?.secondaryCurrency || 'INR',
+                })
+              : DEFAULT_SLOT_BANKS,
           };
 
     persistUserProfile(userPayload);
@@ -430,7 +443,7 @@ function AppContent() {
       primaryCurrency,
       secondaryCurrency,
       currencyMode: currencyMode === 'single' ? 'single' : 'dual',
-      inrBanks: DEFAULT_INR_BANKS,
+      slotBanks: DEFAULT_SLOT_BANKS,
     };
     persistUserProfile(userPayload);
     resetSampleTransactions(primaryCurrency, secondaryCurrency);

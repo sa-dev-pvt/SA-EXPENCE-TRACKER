@@ -1,4 +1,4 @@
-export const DEFAULT_INR_BANKS = {
+export const DEFAULT_BANK_ACCOUNTS = {
   bank1: {
     name: 'Bank',
     details: '',
@@ -6,11 +6,12 @@ export const DEFAULT_INR_BANKS = {
   bank2: null,
 };
 
-export function isInrCurrency(currency) {
-  return String(currency || '').toUpperCase() === 'INR';
-}
+export const DEFAULT_SLOT_BANKS = {
+  primary: DEFAULT_BANK_ACCOUNTS,
+  secondary: DEFAULT_BANK_ACCOUNTS,
+};
 
-export function normalizeInrBanks(raw) {
+export function normalizeBankAccounts(raw) {
   const b1 = raw?.bank1;
   const b2 = raw?.bank2;
 
@@ -42,21 +43,59 @@ export function normalizeInrBanks(raw) {
   };
 }
 
-export function hasInrConfigured(user) {
-  if (!user) return false;
-  if (isInrCurrency(user.primaryCurrency)) return true;
-  return user.currencyMode !== 'single' && isInrCurrency(user.secondaryCurrency);
+function hasCustomBankSettings(banks) {
+  if (!banks) return false;
+  return Boolean(
+    banks.bank2 ||
+      (banks.bank1?.name && banks.bank1.name !== 'Bank') ||
+      banks.bank1?.details
+  );
 }
 
-export function getPocketOptionsForCurrency(currency, inrBanks) {
-  if (!isInrCurrency(currency)) {
-    return [
-      { id: 'bank', label: 'Bank', details: '', kind: 'bank' },
-      { id: 'wallet', label: 'Wallet (By Hand)', details: '', kind: 'wallet' },
-    ];
+export function normalizeSlotBanks(
+  rawSlotBanks,
+  legacyInrBanks = null,
+  { primaryCurrency = 'KWD', secondaryCurrency = 'INR' } = {}
+) {
+  const primary = normalizeBankAccounts(rawSlotBanks?.primary);
+  const secondary = normalizeBankAccounts(rawSlotBanks?.secondary);
+
+  // Preserve previously configured INR banks when migrating from legacy inrBanks
+  if (!rawSlotBanks && legacyInrBanks) {
+    const normalizedLegacy = normalizeBankAccounts(legacyInrBanks);
+    if (hasCustomBankSettings(normalizedLegacy)) {
+      if (String(primaryCurrency).toUpperCase() === 'INR') {
+        return { primary: normalizedLegacy, secondary };
+      }
+      if (String(secondaryCurrency).toUpperCase() === 'INR') {
+        return { primary, secondary: normalizedLegacy };
+      }
+    }
   }
 
-  const banks = normalizeInrBanks(inrBanks);
+  return {
+    primary,
+    secondary,
+  };
+}
+
+export function getBanksForSlot(slotBanksOrUser, slot = 'primary') {
+  const map =
+    slotBanksOrUser &&
+    typeof slotBanksOrUser === 'object' &&
+    ('primary' in slotBanksOrUser || 'secondary' in slotBanksOrUser)
+      ? slotBanksOrUser
+      : slotBanksOrUser?.slotBanks;
+
+  const slotKey = slot === 'secondary' ? 'secondary' : 'primary';
+  if (map && map[slotKey]) {
+    return normalizeBankAccounts(map[slotKey]);
+  }
+  return normalizeBankAccounts(null);
+}
+
+export function getPocketOptionsForBanks(bankAccounts) {
+  const banks = normalizeBankAccounts(bankAccounts);
   const options = [
     {
       id: 'bank',
@@ -85,10 +124,9 @@ export function getPocketOptionsForCurrency(currency, inrBanks) {
   return options;
 }
 
-export function resolveEffectivePocketForCurrency(pocket, currency, inrBanks) {
+export function resolveEffectivePocket(pocket, bankAccounts) {
   if (pocket === 'wallet') return 'wallet';
-  if (!isInrCurrency(currency)) return 'bank';
-  const banks = normalizeInrBanks(inrBanks);
+  const banks = normalizeBankAccounts(bankAccounts);
   if (pocket === 'bank2' && banks.bank2) return 'bank2';
   return 'bank';
 }
@@ -100,19 +138,14 @@ export function formatBankAccountHeading(account) {
 
 export function getPocketNameById(
   pocketId,
-  currency,
-  inrBanks,
+  bankAccounts,
   { shortWallet = false, includeDetails = false } = {}
 ) {
   if (pocketId === 'wallet') {
     return shortWallet ? 'Wallet' : 'Wallet (By Hand)';
   }
 
-  if (!isInrCurrency(currency)) {
-    return 'Bank';
-  }
-
-  const banks = normalizeInrBanks(inrBanks);
+  const banks = normalizeBankAccounts(bankAccounts);
   const account =
     pocketId === 'bank2' && banks.bank2 ? banks.bank2 : banks.bank1;
   return includeDetails ? formatBankAccountHeading(account) : account.name;
@@ -120,7 +153,7 @@ export function getPocketNameById(
 
 const VALID_TRANSFER_POCKETS = new Set(['bank', 'bank2', 'wallet']);
 
-export function parseTransferPockets(tx, inrBanks = null) {
+export function parseTransferPockets(tx, bankAccounts = null) {
   const cat = String(tx?.category || '');
   const parts = cat.split('_to_');
   let fromPocket =
@@ -145,14 +178,9 @@ export function parseTransferPockets(tx, inrBanks = null) {
     }
   }
 
-  const currency = tx?.currency;
-  if (currency) {
-    fromPocket = resolveEffectivePocketForCurrency(
-      fromPocket,
-      currency,
-      inrBanks
-    );
-    toPocket = resolveEffectivePocketForCurrency(toPocket, currency, inrBanks);
+  if (bankAccounts) {
+    fromPocket = resolveEffectivePocket(fromPocket, bankAccounts);
+    toPocket = resolveEffectivePocket(toPocket, bankAccounts);
   }
 
   return { fromPocket, toPocket };
@@ -166,15 +194,10 @@ export function getTransferCategoryId(fromPocket, toPocket) {
   return `${validFrom}_to_${validTo}`;
 }
 
-export function getTransferSummaryLabels(tx, inrBanks, options = {}) {
-  const { fromPocket, toPocket } = parseTransferPockets(tx, inrBanks);
-  const fromLabel = getPocketNameById(
-    fromPocket,
-    tx?.currency,
-    inrBanks,
-    options
-  );
-  const toLabel = getPocketNameById(toPocket, tx?.currency, inrBanks, options);
+export function getTransferSummaryLabels(tx, bankAccounts, options = {}) {
+  const { fromPocket, toPocket } = parseTransferPockets(tx, bankAccounts);
+  const fromLabel = getPocketNameById(fromPocket, bankAccounts, options);
+  const toLabel = getPocketNameById(toPocket, bankAccounts, options);
   return {
     fromPocket,
     toPocket,

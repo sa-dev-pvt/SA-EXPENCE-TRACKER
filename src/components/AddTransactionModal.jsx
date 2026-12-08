@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Calendar, Check, Landmark, Plus, Trash2, Wallet, X } from 'lucide-react';
 import {
-  getPocketOptionsForCurrency,
-  resolveEffectivePocketForCurrency,
+  getBanksForSlot,
+  getPocketOptionsForBanks,
+  resolveEffectivePocket,
 } from '../data/bankAccounts';
 import {
   CURATED_CUSTOM_ICONS,
@@ -42,7 +43,7 @@ function TransactionSheetContent({
   currencyMode = 'dual',
   defaultCurrencySlot,
   customCategories,
-  inrBanks,
+  slotBanks,
   editingTransaction,
   onAddCustomCategory,
   onSave,
@@ -65,7 +66,10 @@ function TransactionSheetContent({
   const [currencySlot, setCurrencySlot] = useState(initialCurrencySlot);
   const [pocket, setPocket] = useState(() =>
     editingTransaction
-      ? resolveTransactionPocket(editingTransaction, inrBanks)
+      ? resolveTransactionPocket(
+          editingTransaction,
+          getBanksForSlot(slotBanks, initialCurrencySlot)
+        )
       : 'bank'
   );
   const [amountInput, setAmountInput] = useState(() => {
@@ -108,16 +112,14 @@ function TransactionSheetContent({
   // Inline delete confirmation state
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
+  const effectiveSlot = !isSingleMode && currencySlot === 'secondary'
+    ? 'secondary'
+    : 'primary';
   const activeCurrency =
-    !isSingleMode && currencySlot === 'secondary'
-      ? secondaryCurrency
-      : primaryCurrency;
-  const pocketOptions = getPocketOptionsForCurrency(activeCurrency, inrBanks);
-  const effectivePocket = resolveEffectivePocketForCurrency(
-    pocket,
-    activeCurrency,
-    inrBanks
-  );
+    effectiveSlot === 'secondary' ? secondaryCurrency : primaryCurrency;
+  const activeBanks = getBanksForSlot(slotBanks, effectiveSlot);
+  const pocketOptions = getPocketOptionsForBanks(activeBanks);
+  const effectivePocket = resolveEffectivePocket(pocket, activeBanks);
   const decimals = getCurrencyDecimals(activeCurrency);
   const stepValue = decimals === 0 ? '1' : `0.${'0'.repeat(decimals - 1)}1`;
   const amountPlaceholder = decimals === 0 ? '0' : `0.${'0'.repeat(decimals)}`;
@@ -670,7 +672,7 @@ export default function AddTransactionModal({
   currencyMode = 'dual',
   defaultCurrencySlot,
   customCategories,
-  inrBanks,
+  slotBanks,
   editingTransaction,
   onAddCustomCategory,
   onSave,
@@ -704,7 +706,7 @@ export default function AddTransactionModal({
         currencyMode={currencyMode}
         defaultCurrencySlot={defaultCurrencySlot}
         customCategories={customCategories}
-        inrBanks={inrBanks}
+        slotBanks={slotBanks}
         editingTransaction={editingTransaction}
         onAddCustomCategory={onAddCustomCategory}
         onSave={onSave}

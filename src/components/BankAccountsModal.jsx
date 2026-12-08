@@ -1,14 +1,16 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
-import InrBankAccountsEditor from './InrBankAccountsEditor';
+import BankAccountsEditor from './BankAccountsEditor';
 import ThemeToggle from './ThemeToggle';
 
-export default function InrBankAccountsModal({
+export default function BankAccountsModal({
   isOpen,
   onClose,
   theme,
   onToggleTheme,
-  inrBanks,
+  slotLabel,
+  currencyCode,
+  bankAccounts,
   onSave,
 }) {
   useEffect(() => {
@@ -26,7 +28,7 @@ export default function InrBankAccountsModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-labelledby="inr-bank-modal-title"
+      aria-labelledby="bank-accounts-modal-title"
       className="fixed inset-0 z-50 flex w-full max-w-full items-end justify-center overflow-x-hidden bg-slate-950/55 backdrop-blur-xs sm:items-center sm:p-4"
       onClick={onClose}
     >
@@ -38,17 +40,17 @@ export default function InrBankAccountsModal({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close INR bank accounts modal"
+            aria-label="Close bank accounts modal"
             className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <h2
-            id="inr-bank-modal-title"
+            id="bank-accounts-modal-title"
             className="min-w-0 truncate text-base font-bold tracking-tight text-slate-900 dark:text-white"
           >
-            INR Bank Accounts
+            {slotLabel} Bank Accounts
           </h2>
 
           <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -56,13 +58,15 @@ export default function InrBankAccountsModal({
 
         <div className="box-border min-w-0 w-full max-w-full flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5">
           <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
-            Customize up to 2 INR bank accounts alongside Wallet (By Hand). KWD
-            and other currencies stay unchanged.
+            Customize up to 2 bank accounts for {slotLabel} alongside Wallet
+            (By Hand).
           </p>
 
-          <InrBankAccountsEditor
-            key={JSON.stringify(inrBanks)}
-            inrBanks={inrBanks}
+          <BankAccountsEditor
+            key={`${currencyCode}-${JSON.stringify(bankAccounts)}`}
+            bankAccounts={bankAccounts}
+            currencyCode={currencyCode}
+            idPrefix={`modal-${currencyCode}`}
             compact
             onSave={(nextBanks) => {
               onSave(nextBanks);

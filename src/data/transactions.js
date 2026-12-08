@@ -1,10 +1,9 @@
 import { getCurrencyDecimals } from './currencies';
 
 import {
-  isInrCurrency,
-  normalizeInrBanks,
+  normalizeBankAccounts,
   parseTransferPockets,
-  resolveEffectivePocketForCurrency,
+  resolveEffectivePocket,
 } from './bankAccounts';
 
 export const TRANSACTIONS_STORAGE_KEY = 'sa_expence_transactions';
@@ -321,17 +320,13 @@ export function resolveTransactionSlot(
   return 'primary';
 }
 
-export function resolveTransactionPocket(tx, inrBanks = null) {
-  const currency = tx?.currency;
+export function resolveTransactionPocket(tx, bankAccounts = null) {
   if (tx?.pocket === 'wallet') {
     return 'wallet';
   }
   if (tx?.pocket === 'bank2') {
-    if (!currency || isInrCurrency(currency)) {
-      if (!inrBanks) return 'bank2';
-      return normalizeInrBanks(inrBanks).bank2 ? 'bank2' : 'bank';
-    }
-    return 'bank';
+    if (!bankAccounts) return 'bank2';
+    return normalizeBankAccounts(bankAccounts).bank2 ? 'bank2' : 'bank';
   }
   if (tx?.pocket === 'bank') {
     return 'bank';
@@ -342,11 +337,9 @@ export function resolveTransactionPocket(tx, inrBanks = null) {
   return 'bank';
 }
 
-export function computePocketMetrics(items, { currency = null, inrBanks = null } = {}) {
-  const banks = normalizeInrBanks(inrBanks);
-  const useBank2 = Boolean(
-    banks.bank2 && (!currency || isInrCurrency(currency))
-  );
+export function computePocketMetrics(items, bankAccounts = null) {
+  const banks = normalizeBankAccounts(bankAccounts);
+  const useBank2 = Boolean(banks.bank2);
 
   let totalIncome = 0;
   let totalExpense = 0;
@@ -361,10 +354,9 @@ export function computePocketMetrics(items, { currency = null, inrBanks = null }
   let walletBalance = 0;
 
   for (const tx of items) {
-    const txCurrency = tx?.currency || currency;
-    const rawPocket = resolveTransactionPocket(tx, inrBanks);
+    const rawPocket = resolveTransactionPocket(tx, banks);
     const pocket =
-      rawPocket === 'bank2' && useBank2 && isInrCurrency(txCurrency)
+      rawPocket === 'bank2' && useBank2
         ? 'bank2'
         : rawPocket === 'wallet'
           ? 'wallet'
@@ -396,17 +388,9 @@ export function computePocketMetrics(items, { currency = null, inrBanks = null }
         bankBalance -= amount;
       }
     } else if (tx.type === 'transfer') {
-      const { fromPocket, toPocket } = parseTransferPockets(tx, inrBanks);
-      const fromId = resolveEffectivePocketForCurrency(
-        fromPocket,
-        txCurrency,
-        inrBanks
-      );
-      const toId = resolveEffectivePocketForCurrency(
-        toPocket,
-        txCurrency,
-        inrBanks
-      );
+      const { fromPocket, toPocket } = parseTransferPockets(tx, banks);
+      const fromId = resolveEffectivePocket(fromPocket, banks);
+      const toId = resolveEffectivePocket(toPocket, banks);
 
       if (fromId === 'wallet') walletBalance -= amount;
       else if (fromId === 'bank2' && useBank2) bank2Balance -= amount;

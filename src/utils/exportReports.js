@@ -3,10 +3,10 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
   formatBankAccountHeading,
+  getBanksForSlot,
   getPocketNameById,
   getTransferSummaryLabels,
-  isInrCurrency,
-  normalizeInrBanks,
+  normalizeSlotBanks,
 } from '../data/bankAccounts';
 import { resolveCategoryMeta } from '../data/categories';
 import {
@@ -126,7 +126,7 @@ function buildCurrencySectionData({
   title,
   primaryCurrency,
   secondaryCurrency,
-  inrBanks,
+  slotBanks,
   transactions,
   customCategories,
   scope,
@@ -146,7 +146,13 @@ function buildCurrencySectionData({
     })
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const normalizedBanks = normalizeInrBanks(inrBanks);
+  const sectionSlot =
+    slot ||
+    (currency === secondaryCurrency && primaryCurrency !== secondaryCurrency
+      ? 'secondary'
+      : 'primary');
+  const bankAccounts = getBanksForSlot(slotBanks, sectionSlot);
+
   const {
     totalIncome,
     totalExpense,
@@ -160,7 +166,7 @@ function buildCurrencySectionData({
     bank2Balance,
     walletBalance,
     totalBalance: netBalance,
-  } = computePocketMetrics(rows, { currency, inrBanks: normalizedBanks });
+  } = computePocketMetrics(rows, bankAccounts);
 
   // Category-wise expense breakdown (transfers are excluded)
   const expenseMap = new Map();
@@ -186,9 +192,10 @@ function buildCurrencySectionData({
 
   return {
     slot,
+    sectionSlot,
     currency,
     title,
-    inrBanks: normalizedBanks,
+    bankAccounts,
     rows,
     totalIncome,
     totalExpense,
@@ -227,7 +234,10 @@ function buildExportSections({
     currencyMode: user.currencyMode,
   });
 
-  const inrBanks = normalizeInrBanks(user.inrBanks);
+  const slotBanks = normalizeSlotBanks(user.slotBanks, user.inrBanks, {
+    primaryCurrency: user.primaryCurrency,
+    secondaryCurrency: user.secondaryCurrency,
+  });
 
   return descriptors.map((desc) =>
     buildCurrencySectionData({
@@ -236,7 +246,7 @@ function buildExportSections({
       title: desc.title,
       primaryCurrency: user.primaryCurrency,
       secondaryCurrency: user.secondaryCurrency,
-      inrBanks,
+      slotBanks,
       transactions,
       customCategories,
       scope,
@@ -245,12 +255,12 @@ function buildExportSections({
   );
 }
 
-function getExportPocketLabel(tx, inrBanks) {
+function getExportPocketLabel(tx, bankAccounts) {
   if (tx.type === 'transfer') {
-    return `Transfer: ${getTransferSummaryLabels(tx, inrBanks).summary}`;
+    return `Transfer: ${getTransferSummaryLabels(tx, bankAccounts).summary}`;
   }
-  const pocket = resolveTransactionPocket(tx, inrBanks);
-  return getPocketNameById(pocket, tx.currency, inrBanks);
+  const pocket = resolveTransactionPocket(tx, bankAccounts);
+  return getPocketNameById(pocket, bankAccounts);
 }
 
 function formatSignedCurrencyLabel(amount, currency) {
@@ -258,11 +268,10 @@ function formatSignedCurrencyLabel(amount, currency) {
 }
 
 function getPocketBreakdownEntries(section) {
-  const isInr = isInrCurrency(section.currency);
-  const banks = section.inrBanks || normalizeInrBanks(null);
+  const banks = section.bankAccounts || getBanksForSlot(null);
   const entries = [
     {
-      label: isInr ? formatBankAccountHeading(banks.bank1) : 'Bank',
+      label: formatBankAccountHeading(banks.bank1),
       income: section.bankIncome,
       expense: section.bankExpense,
       balance: section.bankBalance,
@@ -270,7 +279,7 @@ function getPocketBreakdownEntries(section) {
     },
   ];
 
-  if (isInr && banks.bank2) {
+  if (banks.bank2) {
     entries.push({
       label: formatBankAccountHeading(banks.bank2),
       income: section.bank2Income,
@@ -289,10 +298,9 @@ function getPocketBreakdownEntries(section) {
       isTotal: false,
     },
     {
-      label:
-        isInr && banks.bank2
-          ? 'Combined Total (Banks + Wallet)'
-          : 'Combined Total (Bank + Wallet)',
+      label: banks.bank2
+        ? 'Combined Total (Banks + Wallet)'
+        : 'Combined Total (Bank + Wallet)',
       income: section.totalIncome,
       expense: section.totalExpense,
       balance: section.netBalance,
@@ -445,7 +453,7 @@ export function exportTransactionsToExcel({
           getExportTypeLabel(tx),
           cat.name,
           formatTransactionNote(tx, customCategories),
-          getExportPocketLabel(tx, section.inrBanks),
+          getExportPocketLabel(tx, section.bankAccounts),
           tx.paymentMode,
           tx.currency,
           tx.type === 'expense' ? -tx.amount : tx.amount,
@@ -877,7 +885,7 @@ export function exportTransactionsToPdf({
           getExportTypeLabel(tx),
           cat.name,
           formatTransactionNote(tx, customCategories),
-          getExportPocketLabel(tx, section.inrBanks),
+          getExportPocketLabel(tx, section.bankAccounts),
           tx.currency,
           amountStr,
         ];

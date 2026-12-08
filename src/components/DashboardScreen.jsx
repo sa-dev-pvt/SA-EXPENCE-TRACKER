@@ -10,7 +10,12 @@ import {
   Settings,
   WifiOff,
 } from 'lucide-react';
-import { normalizeInrBanks } from '../data/bankAccounts';
+import {
+  DEFAULT_SLOT_BANKS,
+  getBanksForSlot,
+  normalizeBankAccounts,
+  normalizeSlotBanks,
+} from '../data/bankAccounts';
 import {
   loadCustomCategories,
   saveCustomCategories,
@@ -48,9 +53,9 @@ import {
 import { isSupabaseConfigured } from '../lib/supabase';
 import AddTransactionModal from './AddTransactionModal';
 import AnalyticsTab from './AnalyticsTab';
+import BankAccountsModal from './BankAccountsModal';
 import DashboardHome from './DashboardHome';
 import HistoryTab from './HistoryTab';
-import InrBankAccountsModal from './InrBankAccountsModal';
 import SettingsTab from './SettingsTab';
 import ThemeToggle from './ThemeToggle';
 import TransferModal from './TransferModal';
@@ -62,37 +67,47 @@ function readUserProfile(fallbackUser) {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const primaryCurrency =
+          parsed.primaryCurrency || fallbackUser?.primaryCurrency || 'KWD';
+        const secondaryCurrency =
+          parsed.secondaryCurrency || fallbackUser?.secondaryCurrency || 'INR';
         return {
           id: parsed.id || fallbackUser?.id || null,
           name: parsed.name || fallbackUser?.name || 'User',
           email: parsed.email || fallbackUser?.email || '',
-          primaryCurrency:
-            parsed.primaryCurrency || fallbackUser?.primaryCurrency || 'KWD',
-          secondaryCurrency:
-            parsed.secondaryCurrency ||
-            fallbackUser?.secondaryCurrency ||
-            'INR',
+          primaryCurrency,
+          secondaryCurrency,
           currencyMode:
             parsed.currencyMode === 'single'
               ? 'single'
               : fallbackUser?.currencyMode === 'single'
                 ? 'single'
                 : 'dual',
-          inrBanks: normalizeInrBanks(parsed.inrBanks || fallbackUser?.inrBanks),
+          slotBanks: normalizeSlotBanks(
+            parsed.slotBanks || fallbackUser?.slotBanks,
+            parsed.inrBanks || fallbackUser?.inrBanks,
+            { primaryCurrency, secondaryCurrency }
+          ),
         };
       }
     }
   } catch {
     // Ignore storage errors
   }
+  const primaryCurrency = fallbackUser?.primaryCurrency || 'KWD';
+  const secondaryCurrency = fallbackUser?.secondaryCurrency || 'INR';
   return {
     id: fallbackUser?.id || null,
     name: fallbackUser?.name || 'User',
     email: fallbackUser?.email || '',
-    primaryCurrency: fallbackUser?.primaryCurrency || 'KWD',
-    secondaryCurrency: fallbackUser?.secondaryCurrency || 'INR',
+    primaryCurrency,
+    secondaryCurrency,
     currencyMode: fallbackUser?.currencyMode === 'single' ? 'single' : 'dual',
-    inrBanks: normalizeInrBanks(fallbackUser?.inrBanks),
+    slotBanks: normalizeSlotBanks(
+      fallbackUser?.slotBanks,
+      fallbackUser?.inrBanks,
+      { primaryCurrency, secondaryCurrency }
+    ),
   };
 }
 
@@ -154,7 +169,7 @@ export default function DashboardScreen({
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState(null);
-  const [isInrBankModalOpen, setIsInrBankModalOpen] = useState(false);
+  const [bankEditorSlot, setBankEditorSlot] = useState(null);
 
   const isSyncingRef = useRef(false);
   const syncedTimerRef = useRef(null);
@@ -720,10 +735,22 @@ export default function DashboardScreen({
     onUpdateUser(updatedProfile);
   };
 
-  const handleUpdateInrBanks = (nextInrBanks) => {
+  const handleUpdateSlotBanks = (slotKey, nextSlotBanks) => {
+    const resolvedSlotKey = slotKey === 'secondary' ? 'secondary' : 'primary';
+    const baseSlotBanks = normalizeSlotBanks(
+      profile.slotBanks || DEFAULT_SLOT_BANKS,
+      profile.inrBanks,
+      {
+        primaryCurrency: profile.primaryCurrency,
+        secondaryCurrency: profile.secondaryCurrency,
+      }
+    );
     onUpdateUser({
       ...profile,
-      inrBanks: normalizeInrBanks(nextInrBanks),
+      slotBanks: {
+        ...baseSlotBanks,
+        [resolvedSlotKey]: normalizeBankAccounts(nextSlotBanks),
+      },
     });
   };
 
@@ -880,10 +907,10 @@ export default function DashboardScreen({
               onSelectCurrencySlot={setActiveCurrencySlot}
               transactions={transactions}
               customCategories={customCategories}
-              inrBanks={profile.inrBanks}
+              slotBanks={profile.slotBanks}
               onEditTransaction={handleOpenEditModal}
               onOpenTransferModal={handleOpenTransferModal}
-              onOpenInrBankEditor={() => setIsInrBankModalOpen(true)}
+              onOpenBankEditor={() => setBankEditorSlot(effectiveCurrencySlot)}
               onViewAllTransactions={() => setActiveTab('history')}
             />
           </div>
@@ -898,7 +925,7 @@ export default function DashboardScreen({
             currencyMode={profile.currencyMode}
             transactions={transactions}
             customCategories={customCategories}
-            inrBanks={profile.inrBanks}
+            slotBanks={profile.slotBanks}
             onEditTransaction={handleOpenEditModal}
           />
         )}
@@ -927,7 +954,7 @@ export default function DashboardScreen({
               transactions={transactions}
               customCategories={customCategories}
               onUpdateCurrencyPreferences={handleUpdateCurrencyPreferences}
-              onUpdateInrBanks={handleUpdateInrBanks}
+              onUpdateSlotBanks={handleUpdateSlotBanks}
               onClearAllData={handleClearAllData}
               onLogout={onLogout}
               onOpenPrivacyPolicy={onOpenPrivacyPolicy}
@@ -1006,7 +1033,7 @@ export default function DashboardScreen({
         currencyMode={profile.currencyMode}
         defaultCurrencySlot={effectiveCurrencySlot}
         customCategories={customCategories}
-        inrBanks={profile.inrBanks}
+        slotBanks={profile.slotBanks}
         editingTransaction={editingTransaction}
         onAddCustomCategory={handleAddCustomCategory}
         onSave={handleSaveTransaction}
@@ -1039,6 +1066,7 @@ export default function DashboardScreen({
         const transferMonth = editingTransfer
           ? editingTransfer.date.slice(0, 7)
           : selectedMonth;
+        const transferBanks = getBanksForSlot(profile.slotBanks, transferSlot);
         const transferMetrics = computePocketMetrics(
           transactions.filter(
             (tx) =>
@@ -1050,7 +1078,7 @@ export default function DashboardScreen({
               tx.currency === transferCurrency &&
               tx.date.startsWith(transferMonth)
           ),
-          { currency: transferCurrency, inrBanks: profile.inrBanks }
+          transferBanks
         );
 
         return (
@@ -1062,7 +1090,7 @@ export default function DashboardScreen({
             currency={transferCurrency}
             slot={transferSlot}
             slotLabel={transferSlotLabel}
-            inrBanks={profile.inrBanks}
+            bankAccounts={transferBanks}
             pocketBalances={transferMetrics.pocketBalances}
             bankBalance={transferMetrics.bankBalance}
             walletBalance={transferMetrics.walletBalance}
@@ -1073,14 +1101,37 @@ export default function DashboardScreen({
         );
       })()}
 
-      <InrBankAccountsModal
-        isOpen={isInrBankModalOpen}
-        onClose={() => setIsInrBankModalOpen(false)}
-        theme={theme}
-        onToggleTheme={onToggleTheme}
-        inrBanks={profile.inrBanks}
-        onSave={handleUpdateInrBanks}
-      />
+      {(() => {
+        const activeEditSlot =
+          bankEditorSlot === 'secondary' && profile.currencyMode !== 'single'
+            ? 'secondary'
+            : 'primary';
+        const activeEditCurrency =
+          activeEditSlot === 'secondary'
+            ? profile.secondaryCurrency
+            : profile.primaryCurrency;
+        const hasSameCurrencies =
+          profile.currencyMode !== 'single' &&
+          profile.primaryCurrency === profile.secondaryCurrency;
+        const activeEditLabel = hasSameCurrencies
+          ? `${activeEditSlot === 'secondary' ? 'Secondary' : 'Primary'} (${activeEditCurrency})`
+          : activeEditCurrency;
+
+        return (
+          <BankAccountsModal
+            isOpen={Boolean(bankEditorSlot)}
+            onClose={() => setBankEditorSlot(null)}
+            theme={theme}
+            onToggleTheme={onToggleTheme}
+            slotLabel={activeEditLabel}
+            currencyCode={activeEditCurrency}
+            bankAccounts={getBanksForSlot(profile.slotBanks, activeEditSlot)}
+            onSave={(nextBanks) =>
+              handleUpdateSlotBanks(activeEditSlot, nextBanks)
+            }
+          />
+        );
+      })()}
     </div>
   );
 }

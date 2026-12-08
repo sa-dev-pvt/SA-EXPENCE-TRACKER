@@ -15,7 +15,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { hasInrConfigured, normalizeInrBanks } from '../data/bankAccounts';
+import { getBanksForSlot } from '../data/bankAccounts';
 import {
   OTHER_CURRENCIES,
   POPULAR_CURRENCIES,
@@ -23,7 +23,7 @@ import {
 } from '../data/currencies';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { formatMonthLabel } from '../utils/dateUtils';
-import InrBankAccountsEditor from './InrBankAccountsEditor';
+import BankAccountsEditor from './BankAccountsEditor';
 
 function SettingsCurrencySelect({ id, label, value, onChange }) {
   return (
@@ -71,14 +71,20 @@ export default function SettingsTab({
   transactions,
   customCategories,
   onUpdateCurrencyPreferences,
-  onUpdateInrBanks,
+  onUpdateSlotBanks,
   onClearAllData,
   onLogout,
   onOpenPrivacyPolicy,
 }) {
   const isSingleMode = user.currencyMode === 'single';
-  const showInrBanksSettings = hasInrConfigured(user);
-  const normalizedInrBanks = normalizeInrBanks(user.inrBanks);
+  const [bankSettingsSlot, setBankSettingsSlot] = useState('primary');
+  const activeBankSlot =
+    !isSingleMode && bankSettingsSlot === 'secondary' ? 'secondary' : 'primary';
+  const activeBankCurrency =
+    activeBankSlot === 'secondary'
+      ? user.secondaryCurrency
+      : user.primaryCurrency;
+  const activeSlotBanks = getBanksForSlot(user.slotBanks, activeBankSlot);
   const hasSameDualCurrencies =
     !isSingleMode && user.primaryCurrency === user.secondaryCurrency;
   const distinctTxCurrencies = Array.from(
@@ -151,8 +157,8 @@ export default function SettingsTab({
     showSavedBadge();
   };
 
-  const handleSaveInrBanks = (nextBanks) => {
-    onUpdateInrBanks?.(nextBanks);
+  const handleSaveSlotBanks = (nextBanks) => {
+    onUpdateSlotBanks?.(activeBankSlot, nextBanks);
     showSavedBadge();
   };
 
@@ -328,34 +334,71 @@ export default function SettingsTab({
         </div>
       </div>
 
-      {/* INR Customizable Bank Accounts (Only shown when INR is active) */}
-      {showInrBanksSettings && (
-        <section
-          aria-label="INR Bank Accounts"
-          className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
-                <Landmark
-                  className="h-4 w-4 text-[#059669] dark:text-emerald-400"
-                  aria-hidden="true"
-                />
-                <span>INR Bank Accounts</span>
-              </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Customize up to 2 INR bank accounts alongside Wallet (By Hand)
-              </p>
-            </div>
-          </div>
+      {/* Customizable Bank Accounts (Up to 2 per active currency slot) */}
+      <section
+        aria-label="Bank Accounts"
+        className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+      >
+        <div>
+          <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
+            <Landmark
+              className="h-4 w-4 text-[#059669] dark:text-emerald-400"
+              aria-hidden="true"
+            />
+            <span>Bank Accounts</span>
+          </h3>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Configure up to 2 bank accounts per currency alongside Wallet (By Hand)
+          </p>
+        </div>
 
-          <InrBankAccountsEditor
-            key={JSON.stringify(normalizedInrBanks)}
-            inrBanks={normalizedInrBanks}
-            onSave={handleSaveInrBanks}
-          />
-        </section>
-      )}
+        {!isSingleMode && (
+          <div
+            role="tablist"
+            aria-label="Select Currency Slot Bank Settings"
+            className="grid grid-cols-2 gap-1 rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-slate-700 dark:bg-slate-900"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBankSlot === 'primary'}
+              onClick={() => setBankSettingsSlot('primary')}
+              className={`cursor-pointer truncate rounded-full px-2 py-1.5 text-[11px] font-semibold transition ${
+                activeBankSlot === 'primary'
+                  ? 'bg-[#059669] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              {hasSameDualCurrencies
+                ? `Primary (${user.primaryCurrency})`
+                : user.primaryCurrency}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeBankSlot === 'secondary'}
+              onClick={() => setBankSettingsSlot('secondary')}
+              className={`cursor-pointer truncate rounded-full px-2 py-1.5 text-[11px] font-semibold transition ${
+                activeBankSlot === 'secondary'
+                  ? 'bg-[#059669] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              {hasSameDualCurrencies
+                ? `Secondary (${user.secondaryCurrency})`
+                : user.secondaryCurrency}
+            </button>
+          </div>
+        )}
+
+        <BankAccountsEditor
+          key={`${activeBankSlot}-${activeBankCurrency}-${JSON.stringify(activeSlotBanks)}`}
+          bankAccounts={activeSlotBanks}
+          currencyCode={activeBankCurrency}
+          idPrefix={`settings-${activeBankSlot}`}
+          onSave={handleSaveSlotBanks}
+        />
+      </section>
 
       {/* Export Financial Report Card */}
       <section

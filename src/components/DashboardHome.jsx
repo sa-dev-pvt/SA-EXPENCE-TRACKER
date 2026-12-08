@@ -11,7 +11,7 @@ import {
   ReceiptText,
   Wallet,
 } from 'lucide-react';
-import { isInrCurrency, normalizeInrBanks } from '../data/bankAccounts';
+import { getBanksForSlot } from '../data/bankAccounts';
 import { formatCurrencyValue } from '../data/currencies';
 import {
   computePocketMetrics,
@@ -30,10 +30,10 @@ export default function DashboardHome({
   onSelectCurrencySlot,
   transactions,
   customCategories,
-  inrBanks,
+  slotBanks,
   onEditTransaction,
   onOpenTransferModal,
-  onOpenInrBankEditor,
+  onOpenBankEditor,
   onViewAllTransactions,
 }) {
   const isSingleMode = currencyMode === 'single';
@@ -43,9 +43,8 @@ export default function DashboardHome({
       : 'primary';
   const activeCurrency =
     activeSlot === 'secondary' ? secondaryCurrency : primaryCurrency;
-  const isInrActive = isInrCurrency(activeCurrency);
-  const normalizedBanks = normalizeInrBanks(inrBanks);
-  const hasSecondInrBank = Boolean(isInrActive && normalizedBanks.bank2);
+  const activeBanks = getBanksForSlot(slotBanks, activeSlot);
+  const hasSecondBank = Boolean(activeBanks.bank2);
 
   const hasDuplicateCurrency =
     !isSingleMode && primaryCurrency === secondaryCurrency;
@@ -71,10 +70,7 @@ export default function DashboardHome({
     bank2Balance,
     walletBalance,
     totalBalance,
-  } = computePocketMetrics(filteredTransactions, {
-    currency: activeCurrency,
-    inrBanks: normalizedBanks,
-  });
+  } = computePocketMetrics(filteredTransactions, activeBanks);
 
   const formatSignedCurrency = (val) =>
     `${val < 0 ? '-' : ''}${formatCurrencyValue(val, activeCurrency)}`;
@@ -161,9 +157,7 @@ export default function DashboardHome({
 
           <div className="relative flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium tracking-wide text-emerald-100 uppercase md:text-xs">
-              {isInrActive
-                ? 'Total Balance (Banks + Wallet)'
-                : 'Total Balance (Bank + Wallet)'}
+              Total Balance (Banks + Wallet)
             </span>
             <span className="shrink-0 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white md:px-2.5 md:text-[11px]">
               {hasDuplicateCurrency
@@ -193,7 +187,7 @@ export default function DashboardHome({
             >
               <ArrowLeftRight className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
               <span>
-                {hasSecondInrBank
+                {hasSecondBank
                   ? 'Transfer (Banks ↔ Wallet)'
                   : 'Transfer (Bank ↔ Wallet)'}
               </span>
@@ -201,110 +195,50 @@ export default function DashboardHome({
           </div>
         </div>
 
-        {/* Pockets: INR supports up to 2 editable Bank Accounts + Wallet; Non-INR stays Bank + Wallet */}
-        {isInrActive ? (
-          <div className="space-y-1.5">
-            {onOpenInrBankEditor && (
-              <div className="flex items-center justify-between gap-2 px-0.5">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                    INR Pockets
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onOpenInrBankEditor}
-                    aria-label="Edit INR bank accounts"
-                    title="Edit INR bank names and details"
-                    className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-[#059669] dark:hover:bg-slate-800 dark:hover:text-emerald-400"
-                  >
-                    <Pencil className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </div>
-
-                {!hasSecondInrBank && (
-                  <button
-                    type="button"
-                    onClick={onOpenInrBankEditor}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[10px] font-semibold text-[#059669] transition hover:bg-emerald-100/70 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-400"
-                  >
-                    <Plus className="h-2.5 w-2.5" aria-hidden="true" />
-                    <span>Add 2nd Bank Account</span>
-                  </button>
-                )}
+        {/* Pockets: Up to 2 editable Bank Accounts + Wallet (By Hand) per currency slot */}
+        <div className="space-y-1.5">
+          {onOpenBankEditor && (
+            <div className="flex items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {activeCurrency} Pockets
+                </span>
+                <button
+                  type="button"
+                  onClick={onOpenBankEditor}
+                  aria-label={`Edit ${activeCurrency} bank accounts`}
+                  title={`Edit ${activeCurrency} bank names and details`}
+                  className="inline-flex h-5 w-5 cursor-pointer items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-[#059669] dark:hover:bg-slate-800 dark:hover:text-emerald-400"
+                >
+                  <Pencil className="h-3 w-3" aria-hidden="true" />
+                </button>
               </div>
-            )}
 
-            {hasSecondInrBank ? (
-              <div className="space-y-1.5 md:space-y-2">
-                <div className="grid grid-cols-2 gap-2 md:gap-3">
-                  <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-2xs md:rounded-2xl md:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
-                    <div className="flex items-start justify-between gap-1.5">
-                      <div className="min-w-0">
-                        <span className="block truncate text-[11px] font-semibold text-slate-700 md:text-xs dark:text-slate-200">
-                          {normalizedBanks.bank1.name}
-                        </span>
-                        {normalizedBanks.bank1.details && (
-                          <span className="block truncate text-[10px] font-medium text-slate-400 dark:text-slate-500">
-                            {normalizedBanks.bank1.details}
-                          </span>
-                        )}
-                      </div>
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 md:h-7 md:w-7 md:rounded-xl dark:bg-sky-950/60 dark:text-sky-400">
-                        <Landmark className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900 tabular-nums md:mt-2 md:text-base dark:text-white">
-                      {formatSignedCurrency(bankBalance)}
-                    </p>
-                  </div>
+              {!hasSecondBank && (
+                <button
+                  type="button"
+                  onClick={onOpenBankEditor}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[10px] font-semibold text-[#059669] transition hover:bg-emerald-100/70 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-400"
+                >
+                  <Plus className="h-2.5 w-2.5" aria-hidden="true" />
+                  <span>Add 2nd Bank Account</span>
+                </button>
+              )}
+            </div>
+          )}
 
-                  <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-2xs md:rounded-2xl md:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
-                    <div className="flex items-start justify-between gap-1.5">
-                      <div className="min-w-0">
-                        <span className="block truncate text-[11px] font-semibold text-slate-700 md:text-xs dark:text-slate-200">
-                          {normalizedBanks.bank2.name}
-                        </span>
-                        {normalizedBanks.bank2.details && (
-                          <span className="block truncate text-[10px] font-medium text-slate-400 dark:text-slate-500">
-                            {normalizedBanks.bank2.details}
-                          </span>
-                        )}
-                      </div>
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[#059669] md:h-7 md:w-7 md:rounded-xl dark:bg-emerald-950/60 dark:text-emerald-400">
-                        <Landmark className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900 tabular-nums md:mt-2 md:text-base dark:text-white">
-                      {formatSignedCurrency(bank2Balance)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 shadow-2xs md:rounded-2xl md:px-3.5 md:py-2.5 dark:border-slate-800 dark:bg-slate-800/70">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 md:h-6 md:w-6 dark:bg-amber-950/60 dark:text-amber-400">
-                      <Wallet className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
-                    </span>
-                    <span className="truncate text-[11px] font-semibold text-slate-600 md:text-xs dark:text-slate-300">
-                      Wallet (By Hand)
-                    </span>
-                  </div>
-                  <p className="shrink-0 text-sm font-extrabold text-slate-900 tabular-nums md:text-base dark:text-white">
-                    {formatSignedCurrency(walletBalance)}
-                  </p>
-                </div>
-              </div>
-            ) : (
+          {hasSecondBank ? (
+            <div className="space-y-1.5 md:space-y-2">
               <div className="grid grid-cols-2 gap-2 md:gap-3">
                 <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-2xs md:rounded-2xl md:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
                   <div className="flex items-start justify-between gap-1.5">
                     <div className="min-w-0">
-                      <span className="block truncate text-[11px] font-semibold text-slate-600 md:text-xs dark:text-slate-300">
-                        {normalizedBanks.bank1.name}
+                      <span className="block truncate text-[11px] font-semibold text-slate-700 md:text-xs dark:text-slate-200">
+                        {activeBanks.bank1.name}
                       </span>
-                      {normalizedBanks.bank1.details && (
+                      {activeBanks.bank1.details && (
                         <span className="block truncate text-[10px] font-medium text-slate-400 dark:text-slate-500">
-                          {normalizedBanks.bank1.details}
+                          {activeBanks.bank1.details}
                         </span>
                       )}
                     </div>
@@ -318,52 +252,80 @@ export default function DashboardHome({
                 </div>
 
                 <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-2xs md:rounded-2xl md:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="truncate text-[11px] font-semibold text-slate-600 md:text-xs dark:text-slate-300">
-                      Wallet (By Hand)
-                    </span>
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 md:h-7 md:w-7 md:rounded-xl dark:bg-amber-950/60 dark:text-amber-400">
-                      <Wallet className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+                  <div className="flex items-start justify-between gap-1.5">
+                    <div className="min-w-0">
+                      <span className="block truncate text-[11px] font-semibold text-slate-700 md:text-xs dark:text-slate-200">
+                        {activeBanks.bank2.name}
+                      </span>
+                      {activeBanks.bank2.details && (
+                        <span className="block truncate text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                          {activeBanks.bank2.details}
+                        </span>
+                      )}
+                    </div>
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-[#059669] md:h-7 md:w-7 md:rounded-xl dark:bg-emerald-950/60 dark:text-emerald-400">
+                      <Landmark className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
                     </span>
                   </div>
                   <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900 tabular-nums md:mt-2 md:text-base dark:text-white">
-                    {formatSignedCurrency(walletBalance)}
+                    {formatSignedCurrency(bank2Balance)}
                   </p>
                 </div>
               </div>
-            )}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2 md:gap-3">
-            <div className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-2xs md:rounded-2xl md:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold text-slate-600 md:text-xs dark:text-slate-300">
-                  Bank
-                </span>
-                <span className="flex h-5 w-5 items-center justify-center rounded-lg bg-sky-50 text-sky-600 md:h-7 md:w-7 md:rounded-xl dark:bg-sky-950/60 dark:text-sky-400">
-                  <Landmark className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
-                </span>
-              </div>
-              <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900 tabular-nums md:mt-2 md:text-base dark:text-white">
-                {formatSignedCurrency(bankBalance)}
-              </p>
-            </div>
 
-            <div className="rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-2xs md:rounded-2xl md:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
-              <div className="flex items-center justify-between">
-                <span className="truncate text-[11px] font-semibold text-slate-600 md:text-xs dark:text-slate-300">
-                  Wallet (By Hand)
-                </span>
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 md:h-7 md:w-7 md:rounded-xl dark:bg-amber-950/60 dark:text-amber-400">
-                  <Wallet className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
-                </span>
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-1.5 shadow-2xs md:rounded-2xl md:px-3.5 md:py-2.5 dark:border-slate-800 dark:bg-slate-800/70">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 md:h-6 md:w-6 dark:bg-amber-950/60 dark:text-amber-400">
+                    <Wallet className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+                  </span>
+                  <span className="truncate text-[11px] font-semibold text-slate-600 md:text-xs dark:text-slate-300">
+                    Wallet (By Hand)
+                  </span>
+                </div>
+                <p className="shrink-0 text-sm font-extrabold text-slate-900 tabular-nums md:text-base dark:text-white">
+                  {formatSignedCurrency(walletBalance)}
+                </p>
               </div>
-              <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900 tabular-nums md:mt-2 md:text-base dark:text-white">
-                {formatSignedCurrency(walletBalance)}
-              </p>
             </div>
-          </div>
-        )}
+          ) : (
+            <div className="grid grid-cols-2 gap-2 md:gap-3">
+              <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-2xs md:rounded-2xl md:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
+                <div className="flex items-start justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <span className="block truncate text-[11px] font-semibold text-slate-600 md:text-xs dark:text-slate-300">
+                      {activeBanks.bank1.name}
+                    </span>
+                    {activeBanks.bank1.details && (
+                      <span className="block truncate text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                        {activeBanks.bank1.details}
+                      </span>
+                    )}
+                  </div>
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 md:h-7 md:w-7 md:rounded-xl dark:bg-sky-950/60 dark:text-sky-400">
+                    <Landmark className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900 tabular-nums md:mt-2 md:text-base dark:text-white">
+                  {formatSignedCurrency(bankBalance)}
+                </p>
+              </div>
+
+              <div className="min-w-0 rounded-xl border border-slate-200/80 bg-white px-2.5 py-2 shadow-2xs md:rounded-2xl md:p-3.5 dark:border-slate-800 dark:bg-slate-800/70">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="truncate text-[11px] font-semibold text-slate-600 md:text-xs dark:text-slate-300">
+                    Wallet (By Hand)
+                  </span>
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 md:h-7 md:w-7 md:rounded-xl dark:bg-amber-950/60 dark:text-amber-400">
+                    <Wallet className="h-3 w-3 md:h-3.5 md:w-3.5" aria-hidden="true" />
+                  </span>
+                </div>
+                <p className="mt-0.5 truncate text-sm font-extrabold text-slate-900 tabular-nums md:mt-2 md:text-base dark:text-white">
+                  {formatSignedCurrency(walletBalance)}
+                </p>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* Income & Expense Side-by-Side Cards */}
         <div className="grid grid-cols-2 gap-2 md:gap-3">
@@ -425,7 +387,7 @@ export default function DashboardHome({
                 key={tx.id}
                 transaction={tx}
                 customCategories={customCategories}
-                inrBanks={normalizedBanks}
+                bankAccounts={activeBanks}
                 onSelect={onEditTransaction}
                 compact
               />

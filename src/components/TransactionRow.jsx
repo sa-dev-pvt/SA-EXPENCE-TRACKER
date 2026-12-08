@@ -21,7 +21,7 @@ const MODE_BADGE_STYLES = {
 export default function TransactionRow({
   transaction,
   customCategories,
-  inrBanks,
+  bankAccounts,
   onSelect,
   compact = false,
 }) {
@@ -31,11 +31,11 @@ export default function TransactionRow({
   const isTransfer = type === 'transfer';
   const isPendingSync =
     transaction.syncStatus === 'pending' || isOfflineTempId(transaction.id);
-  const pocket = resolveTransactionPocket(transaction, inrBanks);
+  const pocket = resolveTransactionPocket(transaction, bankAccounts);
   const pocketLabel = isTransfer
-    ? getTransferSummaryLabels(transaction, inrBanks, { shortWallet: true })
+    ? getTransferSummaryLabels(transaction, bankAccounts, { shortWallet: true })
         .summary
-    : getPocketNameById(pocket, currency, inrBanks, { shortWallet: true });
+    : getPocketNameById(pocket, bankAccounts, { shortWallet: true });
   const categoryMeta = resolveCategoryMeta(category, type, customCategories);
   const CategoryIcon = categoryMeta.IconComponent;
   const modeStyle =
