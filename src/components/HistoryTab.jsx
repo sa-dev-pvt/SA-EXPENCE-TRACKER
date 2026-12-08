@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Calendar, ReceiptText, Search, X } from 'lucide-react';
+import {
+  getPocketNameById,
+  getTransferSummaryLabels,
+  hasInrConfigured,
+  isInrCurrency,
+  normalizeInrBanks,
+  parseTransferPockets,
+} from '../data/bankAccounts';
 import { resolveCategoryMeta } from '../data/categories';
 import { formatCurrencyValue } from '../data/currencies';
 import {
@@ -17,12 +25,6 @@ const TYPE_FILTERS = [
   { key: 'transfer', label: 'Transfer' },
 ];
 
-const POCKET_FILTERS = [
-  { key: 'all', label: 'All Pockets' },
-  { key: 'bank', label: 'Bank' },
-  { key: 'wallet', label: 'Wallet' },
-];
-
 const MODE_FILTERS = ['All', 'Card', 'Cash', 'Bank', 'UPI'];
 
 export default function HistoryTab({
@@ -33,9 +35,11 @@ export default function HistoryTab({
   currencyMode = 'dual',
   transactions,
   customCategories,
+  inrBanks,
   onEditTransaction,
 }) {
   const isSingleMode = currencyMode === 'single';
+  const normalizedBanks = normalizeInrBanks(inrBanks);
   const hasDuplicateCurrency =
     !isSingleMode && primaryCurrency === secondaryCurrency;
   const [currencySlot, setCurrencySlot] = useState('all');
@@ -44,6 +48,40 @@ export default function HistoryTab({
   const [pocketFilter, setPocketFilter] = useState('all');
   const [modeFilter, setModeFilter] = useState('All');
   const [monthFilter, setMonthFilter] = useState('all');
+
+  const showInrBankFilters = isSingleMode
+    ? isInrCurrency(primaryCurrency)
+    : currencySlot === 'primary'
+      ? isInrCurrency(primaryCurrency)
+      : currencySlot === 'secondary'
+        ? isInrCurrency(secondaryCurrency)
+        : hasInrConfigured({ primaryCurrency, secondaryCurrency, currencyMode });
+
+  const pocketFilters = useMemo(() => {
+    if (!showInrBankFilters) {
+      return [
+        { key: 'all', label: 'All Pockets' },
+        { key: 'bank', label: 'Bank' },
+        { key: 'wallet', label: 'Wallet' },
+      ];
+    }
+
+    const items = [
+      { key: 'all', label: 'All Pockets' },
+      { key: 'bank', label: normalizedBanks.bank1.name },
+    ];
+    if (normalizedBanks.bank2) {
+      items.push({ key: 'bank2', label: normalizedBanks.bank2.name });
+    }
+    items.push({ key: 'wallet', label: 'Wallet' });
+    return items;
+  }, [showInrBankFilters, normalizedBanks]);
+
+  const effectivePocketFilter = pocketFilters.some(
+    (item) => item.key === pocketFilter
+  )
+    ? pocketFilter
+    : 'all';
 
   const availableMonths = useMemo(() => {
     const set = new Set(transactions.map((tx) => tx.date.slice(0, 7)));
@@ -80,8 +118,23 @@ export default function HistoryTab({
       if (typeFilter !== 'all' && tx.type !== typeFilter) {
         return false;
       }
-      if (pocketFilter !== 'all' && resolveTransactionPocket(tx) !== pocketFilter) {
-        return false;
+      if (effectivePocketFilter !== 'all') {
+        if (tx.type === 'transfer') {
+          const { fromPocket, toPocket } = parseTransferPockets(
+            tx,
+            normalizedBanks
+          );
+          if (
+            fromPocket !== effectivePocketFilter &&
+            toPocket !== effectivePocketFilter
+          ) {
+            return false;
+          }
+        } else if (
+          resolveTransactionPocket(tx, normalizedBanks) !== effectivePocketFilter
+        ) {
+          return false;
+        }
       }
       if (modeFilter !== 'All' && tx.paymentMode !== modeFilter) {
         return false;
@@ -96,8 +149,15 @@ export default function HistoryTab({
           tx.type,
           customCategories
         ).name.toLowerCase();
+        const txPocket = resolveTransactionPocket(tx, normalizedBanks);
         const pocketName =
-          resolveTransactionPocket(tx) === 'wallet' ? 'wallet by hand' : 'bank';
+          tx.type === 'transfer'
+            ? getTransferSummaryLabels(tx, normalizedBanks, {
+                includeDetails: true,
+              }).summary.toLowerCase()
+            : getPocketNameById(txPocket, tx.currency, normalizedBanks, {
+                includeDetails: true,
+              }).toLowerCase();
         const haystack = [
           tx.title,
           tx.note,
@@ -124,7 +184,8 @@ export default function HistoryTab({
     primaryCurrency,
     secondaryCurrency,
     typeFilter,
-    pocketFilter,
+    effectivePocketFilter,
+    normalizedBanks,
     modeFilter,
     monthFilter,
     searchQuery,
@@ -289,8 +350,8 @@ export default function HistoryTab({
 
         {/* Horizontal Scrollable Filter Chips: Pocket + Type + Payment Mode */}
         <div className="flex touch-pan-x items-center gap-1.5 overflow-x-auto pb-0.5">
-          {POCKET_FILTERS.map((item) => {
-            const active = pocketFilter === item.key;
+          {pocketFilters.map((item) => {
+            const active = effectivePocketFilter === item.key;
             return (
               <button
                 key={item.key}
@@ -394,6 +455,7 @@ export default function HistoryTab({
                       key={tx.id}
                       transaction={tx}
                       customCategories={customCategories}
+                      inrBanks={normalizedBanks}
                       onSelect={onEditTransaction}
                     />
                   ))}

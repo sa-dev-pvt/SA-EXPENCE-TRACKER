@@ -7,6 +7,7 @@ import {
   Coins,
   FileSpreadsheet,
   FileText,
+  Landmark,
   Loader2,
   LogOut,
   Mail,
@@ -14,6 +15,7 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { hasInrConfigured, normalizeInrBanks } from '../data/bankAccounts';
 import {
   OTHER_CURRENCIES,
   POPULAR_CURRENCIES,
@@ -21,6 +23,7 @@ import {
 } from '../data/currencies';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { formatMonthLabel } from '../utils/dateUtils';
+import InrBankAccountsEditor from './InrBankAccountsEditor';
 
 function SettingsCurrencySelect({ id, label, value, onChange }) {
   return (
@@ -68,11 +71,14 @@ export default function SettingsTab({
   transactions,
   customCategories,
   onUpdateCurrencyPreferences,
+  onUpdateInrBanks,
   onClearAllData,
   onLogout,
   onOpenPrivacyPolicy,
 }) {
   const isSingleMode = user.currencyMode === 'single';
+  const showInrBanksSettings = hasInrConfigured(user);
+  const normalizedInrBanks = normalizeInrBanks(user.inrBanks);
   const hasSameDualCurrencies =
     !isSingleMode && user.primaryCurrency === user.secondaryCurrency;
   const distinctTxCurrencies = Array.from(
@@ -142,6 +148,11 @@ export default function SettingsTab({
 
   const handleSecondaryChange = (code) => {
     onUpdateCurrencyPreferences({ secondaryCurrency: code });
+    showSavedBadge();
+  };
+
+  const handleSaveInrBanks = (nextBanks) => {
+    onUpdateInrBanks?.(nextBanks);
     showSavedBadge();
   };
 
@@ -316,6 +327,35 @@ export default function SettingsTab({
           )}
         </div>
       </div>
+
+      {/* INR Customizable Bank Accounts (Only shown when INR is active) */}
+      {showInrBanksSettings && (
+        <section
+          aria-label="INR Bank Accounts"
+          className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                <Landmark
+                  className="h-4 w-4 text-[#059669] dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+                <span>INR Bank Accounts</span>
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Customize up to 2 INR bank accounts alongside Wallet (By Hand)
+              </p>
+            </div>
+          </div>
+
+          <InrBankAccountsEditor
+            key={JSON.stringify(normalizedInrBanks)}
+            inrBanks={normalizedInrBanks}
+            onSave={handleSaveInrBanks}
+          />
+        </section>
+      )}
 
       {/* Export Financial Report Card */}
       <section

@@ -10,6 +10,7 @@ import {
   Settings,
   WifiOff,
 } from 'lucide-react';
+import { normalizeInrBanks } from '../data/bankAccounts';
 import {
   loadCustomCategories,
   saveCustomCategories,
@@ -49,6 +50,7 @@ import AddTransactionModal from './AddTransactionModal';
 import AnalyticsTab from './AnalyticsTab';
 import DashboardHome from './DashboardHome';
 import HistoryTab from './HistoryTab';
+import InrBankAccountsModal from './InrBankAccountsModal';
 import SettingsTab from './SettingsTab';
 import ThemeToggle from './ThemeToggle';
 import TransferModal from './TransferModal';
@@ -76,6 +78,7 @@ function readUserProfile(fallbackUser) {
               : fallbackUser?.currencyMode === 'single'
                 ? 'single'
                 : 'dual',
+          inrBanks: normalizeInrBanks(parsed.inrBanks || fallbackUser?.inrBanks),
         };
       }
     }
@@ -89,6 +92,7 @@ function readUserProfile(fallbackUser) {
     primaryCurrency: fallbackUser?.primaryCurrency || 'KWD',
     secondaryCurrency: fallbackUser?.secondaryCurrency || 'INR',
     currencyMode: fallbackUser?.currencyMode === 'single' ? 'single' : 'dual',
+    inrBanks: normalizeInrBanks(fallbackUser?.inrBanks),
   };
 }
 
@@ -150,6 +154,7 @@ export default function DashboardScreen({
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState(null);
+  const [isInrBankModalOpen, setIsInrBankModalOpen] = useState(false);
 
   const isSyncingRef = useRef(false);
   const syncedTimerRef = useRef(null);
@@ -715,6 +720,13 @@ export default function DashboardScreen({
     onUpdateUser(updatedProfile);
   };
 
+  const handleUpdateInrBanks = (nextInrBanks) => {
+    onUpdateUser({
+      ...profile,
+      inrBanks: normalizeInrBanks(nextInrBanks),
+    });
+  };
+
   const handleClearAllData = async () => {
     const emptyCategories = { expense: [], income: [] };
     setTransactions([]);
@@ -868,8 +880,10 @@ export default function DashboardScreen({
               onSelectCurrencySlot={setActiveCurrencySlot}
               transactions={transactions}
               customCategories={customCategories}
+              inrBanks={profile.inrBanks}
               onEditTransaction={handleOpenEditModal}
               onOpenTransferModal={handleOpenTransferModal}
+              onOpenInrBankEditor={() => setIsInrBankModalOpen(true)}
               onViewAllTransactions={() => setActiveTab('history')}
             />
           </div>
@@ -884,6 +898,7 @@ export default function DashboardScreen({
             currencyMode={profile.currencyMode}
             transactions={transactions}
             customCategories={customCategories}
+            inrBanks={profile.inrBanks}
             onEditTransaction={handleOpenEditModal}
           />
         )}
@@ -912,6 +927,7 @@ export default function DashboardScreen({
               transactions={transactions}
               customCategories={customCategories}
               onUpdateCurrencyPreferences={handleUpdateCurrencyPreferences}
+              onUpdateInrBanks={handleUpdateInrBanks}
               onClearAllData={handleClearAllData}
               onLogout={onLogout}
               onOpenPrivacyPolicy={onOpenPrivacyPolicy}
@@ -990,6 +1006,7 @@ export default function DashboardScreen({
         currencyMode={profile.currencyMode}
         defaultCurrencySlot={effectiveCurrencySlot}
         customCategories={customCategories}
+        inrBanks={profile.inrBanks}
         editingTransaction={editingTransaction}
         onAddCustomCategory={handleAddCustomCategory}
         onSave={handleSaveTransaction}
@@ -1032,7 +1049,8 @@ export default function DashboardScreen({
               ) === transferSlot &&
               tx.currency === transferCurrency &&
               tx.date.startsWith(transferMonth)
-          )
+          ),
+          { currency: transferCurrency, inrBanks: profile.inrBanks }
         );
 
         return (
@@ -1044,6 +1062,8 @@ export default function DashboardScreen({
             currency={transferCurrency}
             slot={transferSlot}
             slotLabel={transferSlotLabel}
+            inrBanks={profile.inrBanks}
+            pocketBalances={transferMetrics.pocketBalances}
             bankBalance={transferMetrics.bankBalance}
             walletBalance={transferMetrics.walletBalance}
             editingTransfer={editingTransfer}
@@ -1052,6 +1072,15 @@ export default function DashboardScreen({
           />
         );
       })()}
+
+      <InrBankAccountsModal
+        isOpen={isInrBankModalOpen}
+        onClose={() => setIsInrBankModalOpen(false)}
+        theme={theme}
+        onToggleTheme={onToggleTheme}
+        inrBanks={profile.inrBanks}
+        onSave={handleUpdateInrBanks}
+      />
     </div>
   );
 }

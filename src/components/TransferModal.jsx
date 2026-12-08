@@ -7,6 +7,12 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import {
+  getPocketNameById,
+  getPocketOptionsForCurrency,
+  getTransferCategoryId,
+  parseTransferPockets,
+} from '../data/bankAccounts';
 import { formatCurrencyValue, getCurrencyDecimals } from '../data/currencies';
 import { getTodayIsoDate } from '../utils/dateUtils';
 import ThemeToggle from './ThemeToggle';
@@ -17,6 +23,8 @@ function TransferSheetContent({
   currency,
   slot,
   slotLabel,
+  inrBanks,
+  pocketBalances,
   bankBalance,
   walletBalance,
   editingTransfer,
@@ -25,12 +33,21 @@ function TransferSheetContent({
   onClose,
 }) {
   const isEditing = Boolean(editingTransfer);
-  const initialDirection =
-    editingTransfer?.category === 'wallet_to_bank'
-      ? 'wallet_to_bank'
-      : 'bank_to_wallet';
+  const pocketOptions = getPocketOptionsForCurrency(currency, inrBanks);
+  const hasTwoBanks = pocketOptions.length === 3;
 
-  const [direction, setDirection] = useState(initialDirection);
+  const initialPair = editingTransfer
+    ? parseTransferPockets(editingTransfer, inrBanks)
+    : { fromPocket: 'bank', toPocket: 'wallet' };
+
+  const [fromPocket, setFromPocket] = useState(initialPair.fromPocket);
+  const [toPocket, setToPocket] = useState(() =>
+    initialPair.toPocket === initialPair.fromPocket
+      ? initialPair.fromPocket === 'wallet'
+        ? 'bank'
+        : 'wallet'
+      : initialPair.toPocket
+  );
   const [amountInput, setAmountInput] = useState(() => {
     if (!editingTransfer) return '';
     const dec = getCurrencyDecimals(editingTransfer.currency);
@@ -46,6 +63,7 @@ function TransferSheetContent({
     const defaultTitles = new Set([
       'ATM Withdrawal / Cash',
       'Cash Deposit to Bank',
+      'Pocket Transfer',
       'Bank -> Wallet',
       'Wallet -> Bank',
     ]);
@@ -59,6 +77,33 @@ function TransferSheetContent({
   const decimals = getCurrencyDecimals(currency);
   const stepValue = decimals === 0 ? '1' : `0.${'0'.repeat(decimals - 1)}1`;
   const amountPlaceholder = decimals === 0 ? '0' : `0.${'0'.repeat(decimals)}`;
+
+  const resolvedBalances = {
+    bank: pocketBalances?.bank ?? bankBalance ?? 0,
+    bank2: pocketBalances?.bank2 ?? 0,
+    wallet: pocketBalances?.wallet ?? walletBalance ?? 0,
+  };
+
+  const handleSelectFrom = (nextFrom) => {
+    if (nextFrom === fromPocket) return;
+    if (nextFrom === toPocket) {
+      setToPocket(fromPocket);
+    }
+    setFromPocket(nextFrom);
+  };
+
+  const handleSelectTo = (nextTo) => {
+    if (nextTo === toPocket) return;
+    if (nextTo === fromPocket) {
+      setFromPocket(toPocket);
+    }
+    setToPocket(nextTo);
+  };
+
+  const handleSwapDirection = () => {
+    setFromPocket(toPocket);
+    setToPocket(fromPocket);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -75,33 +120,47 @@ function TransferSheetContent({
       return;
     }
 
+    if (fromPocket === toPocket) {
+      setError('Choose two different pockets for transfer.');
+      return;
+    }
+
     const roundedAmount =
       decimals === 0
         ? Math.round(parsedAmount)
         : Number(parsedAmount.toFixed(decimals));
 
+    const transferCat = getTransferCategoryId(fromPocket, toPocket);
+    const fromLabel = getPocketNameById(fromPocket, currency, inrBanks);
+    const toLabel = getPocketNameById(toPocket, currency, inrBanks);
     const defaultTitle =
-      direction === 'bank_to_wallet'
+      transferCat === 'bank_to_wallet'
         ? 'ATM Withdrawal / Cash'
-        : 'Cash Deposit to Bank';
+        : transferCat === 'wallet_to_bank'
+          ? 'Cash Deposit to Bank'
+          : 'Pocket Transfer';
 
     onSave({
       id: editingTransfer?.id || null,
       type: 'transfer',
-      category: direction,
+      category: transferCat,
       title: noteInput.trim() || defaultTitle,
-      note:
-        direction === 'bank_to_wallet'
-          ? 'Bank -> Wallet (By Hand)'
-          : 'Wallet (By Hand) -> Bank',
+      note: `${fromLabel} -> ${toLabel}`,
       paymentMode: 'Transfer',
-      pocket: direction === 'bank_to_wallet' ? 'wallet' : 'bank',
+      pocket: toPocket,
       slot: editingTransfer?.slot || slot,
       amount: roundedAmount,
       currency,
       date,
     });
   };
+
+  const bank1Name = getPocketNameById('bank', currency, inrBanks);
+  const modalHeaderTitle = isEditing
+    ? 'Edit Pocket Transfer'
+    : hasTwoBanks
+      ? 'Banks <-> Wallet Transfer'
+      : `${bank1Name} <-> Wallet`;
 
   return (
     <div
@@ -123,7 +182,7 @@ function TransferSheetContent({
           id="transfer-modal-title"
           className="min-w-0 truncate text-base font-bold tracking-tight text-slate-900 dark:text-white"
         >
-          {isEditing ? 'Edit Pocket Transfer' : 'Bank <-> Wallet Transfer'}
+          {modalHeaderTitle}
         </h2>
 
         <ThemeToggle theme={theme} onToggle={onToggleTheme} />
@@ -137,78 +196,174 @@ function TransferSheetContent({
         <div className="min-w-0 w-full max-w-full space-y-4">
           {/* Current Pocket Balances */}
           <div className="grid grid-cols-2 gap-2.5">
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/50">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                <Landmark className="h-3.5 w-3.5 text-[#059669]" aria-hidden="true" />
-                <span>Bank ({slotLabel})</span>
-              </div>
-              <p className="mt-1 truncate text-sm font-bold text-slate-900 tabular-nums dark:text-white">
-                {bankBalance < 0 ? '-' : ''}
-                {formatCurrencyValue(bankBalance, currency)}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/50">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                <Wallet className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
-                <span>Wallet (By Hand)</span>
-              </div>
-              <p className="mt-1 truncate text-sm font-bold text-slate-900 tabular-nums dark:text-white">
-                {walletBalance < 0 ? '-' : ''}
-                {formatCurrencyValue(walletBalance, currency)}
-              </p>
-            </div>
+            {pocketOptions.map((opt) => {
+              const bal = resolvedBalances[opt.id] ?? 0;
+              const spanFull = hasTwoBanks && opt.id === 'wallet';
+              return (
+                <div
+                  key={opt.id}
+                  className={`min-w-0 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/50 ${
+                    spanFull ? 'col-span-2 flex items-center justify-between gap-2' : ''
+                  }`}
+                >
+                  <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    {opt.kind === 'wallet' ? (
+                      <Wallet
+                        className="h-3.5 w-3.5 shrink-0 text-amber-500"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Landmark
+                        className="h-3.5 w-3.5 shrink-0 text-[#059669]"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="truncate">
+                      {opt.label}
+                      {!hasTwoBanks && opt.id === 'bank' ? ` (${slotLabel})` : ''}
+                    </span>
+                  </div>
+                  <p
+                    className={`truncate text-sm font-bold text-slate-900 tabular-nums dark:text-white ${
+                      spanFull ? '' : 'mt-1'
+                    }`}
+                  >
+                    {bal < 0 ? '-' : ''}
+                    {formatCurrencyValue(bal, currency)}
+                  </p>
+                </div>
+              );
+            })}
           </div>
 
           {/* Direction Selector */}
-          <div>
-            <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
-              Transfer Direction
-            </span>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setDirection('bank_to_wallet')}
-                className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border px-3 py-2.5 text-center transition ${
-                  direction === 'bank_to_wallet'
-                    ? 'border-[#059669] bg-emerald-50/80 text-[#059669] ring-1 ring-[#059669]/30 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
-                    : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                  <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
-                  <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
-                  <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                </span>
-                <span className="text-[11px] font-semibold">
-                  Bank to Wallet
-                </span>
-              </button>
+          {hasTwoBanks ? (
+            <div className="space-y-2.5">
+              <div>
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                    From Pocket
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSwapDirection}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                  >
+                    <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                    <span>Swap</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {pocketOptions.map((opt) => {
+                    const selected = fromPocket === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectFrom(opt.id)}
+                        className={`min-w-0 cursor-pointer rounded-xl border px-2 py-2 text-center transition ${
+                          selected
+                            ? 'border-[#059669] bg-emerald-50/80 text-[#059669] ring-1 ring-[#059669]/30 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
+                            : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
+                        }`}
+                      >
+                        <span className="block truncate text-[11px] font-bold">
+                          {opt.id === 'wallet' ? 'Wallet' : opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => setDirection('wallet_to_bank')}
-                className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border px-3 py-2.5 text-center transition ${
-                  direction === 'wallet_to_bank'
-                    ? 'border-[#059669] bg-emerald-50/80 text-[#059669] ring-1 ring-[#059669]/30 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
-                    : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
-                }`}
-              >
-                <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                  <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                  <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
-                  <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+              <div>
+                <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                  To Pocket
                 </span>
-                <span className="text-[11px] font-semibold">
-                  Wallet to Bank
-                </span>
-              </button>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {pocketOptions.map((opt) => {
+                    const selected = toPocket === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => handleSelectTo(opt.id)}
+                        className={`min-w-0 cursor-pointer rounded-xl border px-2 py-2 text-center transition ${
+                          selected
+                            ? 'border-[#059669] bg-emerald-50/80 text-[#059669] ring-1 ring-[#059669]/30 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
+                            : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
+                        }`}
+                      >
+                        <span className="block truncate text-[11px] font-bold">
+                          {opt.id === 'wallet' ? 'Wallet' : opt.label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Internal transfers update pocket balances without counting as
+                Income or Expense.
+              </p>
             </div>
-            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              Internal pocket transfers update Bank &amp; Wallet balances without
-              counting as Income or Expense.
-            </p>
-          </div>
+          ) : (
+            <div>
+              <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
+                Transfer Direction
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFromPocket('bank');
+                    setToPocket('wallet');
+                  }}
+                  className={`flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-2xl border px-3 py-2.5 text-center transition ${
+                    fromPocket === 'bank' && toPocket === 'wallet'
+                      ? 'border-[#059669] bg-emerald-50/80 text-[#059669] ring-1 ring-[#059669]/30 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
+                      : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                    <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                    <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <span className="w-full truncate text-[11px] font-semibold">
+                    {bank1Name} to Wallet
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFromPocket('wallet');
+                    setToPocket('bank');
+                  }}
+                  className={`flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-2xl border px-3 py-2.5 text-center transition ${
+                    fromPocket === 'wallet' && toPocket === 'bank'
+                      ? 'border-[#059669] bg-emerald-50/80 text-[#059669] ring-1 ring-[#059669]/30 dark:border-emerald-500 dark:bg-emerald-950/40 dark:text-emerald-400'
+                      : 'border-slate-200 bg-slate-50/60 text-slate-600 hover:border-slate-300 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-300'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                    <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
+                    <Landmark className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                  <span className="w-full truncate text-[11px] font-semibold">
+                    Wallet to {bank1Name}
+                  </span>
+                </button>
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                Internal pocket transfers update Bank &amp; Wallet balances
+                without counting as Income or Expense.
+              </p>
+            </div>
+          )}
 
           {/* Amount Input */}
           <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50">
@@ -288,9 +443,11 @@ function TransferSheetContent({
                 id="transfer-note"
                 type="text"
                 placeholder={
-                  direction === 'bank_to_wallet'
-                    ? 'ATM Withdrawal...'
-                    : 'Cash Deposit...'
+                  fromPocket === 'wallet'
+                    ? 'Cash Deposit...'
+                    : toPocket === 'wallet'
+                      ? 'ATM Withdrawal...'
+                      : 'Bank Transfer...'
                 }
                 value={noteInput}
                 onChange={(e) => setNoteInput(e.target.value)}
@@ -356,6 +513,8 @@ export default function TransferModal({
   currency,
   slot,
   slotLabel,
+  inrBanks,
+  pocketBalances,
   bankBalance,
   walletBalance,
   editingTransfer,
@@ -388,6 +547,8 @@ export default function TransferModal({
         currency={editingTransfer?.currency || currency}
         slot={editingTransfer?.slot || slot}
         slotLabel={slotLabel}
+        inrBanks={inrBanks}
+        pocketBalances={pocketBalances}
         bankBalance={bankBalance}
         walletBalance={walletBalance}
         editingTransfer={editingTransfer}

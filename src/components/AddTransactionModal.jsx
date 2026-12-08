@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Calendar, Check, Landmark, Plus, Trash2, Wallet, X } from 'lucide-react';
 import {
+  getPocketOptionsForCurrency,
+  resolveEffectivePocketForCurrency,
+} from '../data/bankAccounts';
+import {
   CURATED_CUSTOM_ICONS,
   ICON_REGISTRY,
   getCategoriesForType,
@@ -38,6 +42,7 @@ function TransactionSheetContent({
   currencyMode = 'dual',
   defaultCurrencySlot,
   customCategories,
+  inrBanks,
   editingTransaction,
   onAddCustomCategory,
   onSave,
@@ -59,7 +64,9 @@ function TransactionSheetContent({
   const [type, setType] = useState(initialType);
   const [currencySlot, setCurrencySlot] = useState(initialCurrencySlot);
   const [pocket, setPocket] = useState(() =>
-    editingTransaction ? resolveTransactionPocket(editingTransaction) : 'bank'
+    editingTransaction
+      ? resolveTransactionPocket(editingTransaction, inrBanks)
+      : 'bank'
   );
   const [amountInput, setAmountInput] = useState(() => {
     if (!editingTransaction) return '';
@@ -105,6 +112,12 @@ function TransactionSheetContent({
     !isSingleMode && currencySlot === 'secondary'
       ? secondaryCurrency
       : primaryCurrency;
+  const pocketOptions = getPocketOptionsForCurrency(activeCurrency, inrBanks);
+  const effectivePocket = resolveEffectivePocketForCurrency(
+    pocket,
+    activeCurrency,
+    inrBanks
+  );
   const decimals = getCurrencyDecimals(activeCurrency);
   const stepValue = decimals === 0 ? '1' : `0.${'0'.repeat(decimals - 1)}1`;
   const amountPlaceholder = decimals === 0 ? '0' : `0.${'0'.repeat(decimals)}`;
@@ -173,7 +186,7 @@ function TransactionSheetContent({
       title: trimmedNote || selectedCategory.name,
       note: trimmedNote ? selectedCategory.name : '',
       paymentMode,
-      pocket,
+      pocket: effectivePocket,
       slot: isSingleMode ? 'primary' : currencySlot,
       amount: roundedAmount,
       currency: activeCurrency,
@@ -467,7 +480,7 @@ function TransactionSheetContent({
             )}
           </div>
 
-          {/* Pocket Toggle: Bank (default) vs Wallet (By Hand) */}
+          {/* Pocket Toggle: Dynamic INR Bank Account(s) or Non-INR Bank vs Wallet (By Hand) */}
           <div className="min-w-0 w-full max-w-full">
             <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
               Pocket
@@ -477,34 +490,55 @@ function TransactionSheetContent({
               aria-label="Pocket"
               className="grid w-full max-w-full min-w-0 grid-cols-2 gap-2 rounded-2xl border border-slate-200 bg-slate-50/70 p-1 dark:border-slate-700 dark:bg-slate-800/70"
             >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={pocket === 'bank'}
-                onClick={() => setPocket('bank')}
-                className={`flex h-10 min-w-0 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition ${
-                  pocket === 'bank'
-                    ? 'bg-[#059669] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
-              >
-                <Landmark className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">Bank</span>
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={pocket === 'wallet'}
-                onClick={() => setPocket('wallet')}
-                className={`flex h-10 min-w-0 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition ${
-                  pocket === 'wallet'
-                    ? 'bg-[#059669] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
-                }`}
-              >
-                <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="truncate">Wallet (By Hand)</span>
-              </button>
+              {pocketOptions.map((opt) => {
+                const isSelected = effectivePocket === opt.id;
+                const spanFull =
+                  pocketOptions.length === 3 && opt.id === 'wallet';
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setPocket(opt.id)}
+                    className={`flex min-h-10 min-w-0 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2 py-1.5 transition ${
+                      spanFull ? 'col-span-2' : ''
+                    } ${
+                      isSelected
+                        ? 'bg-[#059669] text-white shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'
+                    }`}
+                  >
+                    {opt.kind === 'wallet' ? (
+                      <Wallet
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Landmark
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="min-w-0 text-left">
+                      <span className="block truncate text-xs font-bold">
+                        {opt.label}
+                      </span>
+                      {opt.details && (
+                        <span
+                          className={`block truncate text-[10px] font-medium ${
+                            isSelected
+                              ? 'text-emerald-100'
+                              : 'text-slate-400 dark:text-slate-400'
+                          }`}
+                        >
+                          {opt.details}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -636,6 +670,7 @@ export default function AddTransactionModal({
   currencyMode = 'dual',
   defaultCurrencySlot,
   customCategories,
+  inrBanks,
   editingTransaction,
   onAddCustomCategory,
   onSave,
@@ -669,6 +704,7 @@ export default function AddTransactionModal({
         currencyMode={currencyMode}
         defaultCurrencySlot={defaultCurrencySlot}
         customCategories={customCategories}
+        inrBanks={inrBanks}
         editingTransaction={editingTransaction}
         onAddCustomCategory={onAddCustomCategory}
         onSave={onSave}

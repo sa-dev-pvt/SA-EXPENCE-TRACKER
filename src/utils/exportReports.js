@@ -1,6 +1,13 @@
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import {
+  formatBankAccountHeading,
+  getPocketNameById,
+  getTransferSummaryLabels,
+  isInrCurrency,
+  normalizeInrBanks,
+} from '../data/bankAccounts';
 import { resolveCategoryMeta } from '../data/categories';
 import {
   formatAmount,
@@ -119,6 +126,7 @@ function buildCurrencySectionData({
   title,
   primaryCurrency,
   secondaryCurrency,
+  inrBanks,
   transactions,
   customCategories,
   scope,
@@ -138,17 +146,21 @@ function buildCurrencySectionData({
     })
     .sort((a, b) => b.date.localeCompare(a.date));
 
+  const normalizedBanks = normalizeInrBanks(inrBanks);
   const {
     totalIncome,
     totalExpense,
     bankIncome,
     bankExpense,
+    bank2Income,
+    bank2Expense,
     walletIncome,
     walletExpense,
     bankBalance,
+    bank2Balance,
     walletBalance,
     totalBalance: netBalance,
-  } = computePocketMetrics(rows);
+  } = computePocketMetrics(rows, { currency, inrBanks: normalizedBanks });
 
   // Category-wise expense breakdown (transfers are excluded)
   const expenseMap = new Map();
@@ -176,14 +188,18 @@ function buildCurrencySectionData({
     slot,
     currency,
     title,
+    inrBanks: normalizedBanks,
     rows,
     totalIncome,
     totalExpense,
     bankIncome,
     bankExpense,
+    bank2Income,
+    bank2Expense,
     walletIncome,
     walletExpense,
     bankBalance,
+    bank2Balance,
     walletBalance,
     netBalance,
     categoryBreakdown,
@@ -211,6 +227,8 @@ function buildExportSections({
     currencyMode: user.currencyMode,
   });
 
+  const inrBanks = normalizeInrBanks(user.inrBanks);
+
   return descriptors.map((desc) =>
     buildCurrencySectionData({
       slot: desc.slot,
@@ -218,6 +236,7 @@ function buildExportSections({
       title: desc.title,
       primaryCurrency: user.primaryCurrency,
       secondaryCurrency: user.secondaryCurrency,
+      inrBanks,
       transactions,
       customCategories,
       scope,
@@ -226,42 +245,73 @@ function buildExportSections({
   );
 }
 
-function getExportPocketLabel(tx) {
+function getExportPocketLabel(tx, inrBanks) {
   if (tx.type === 'transfer') {
-    return tx.category === 'wallet_to_bank'
-      ? 'Transfer: Wallet -> Bank'
-      : 'Transfer: Bank -> Wallet';
+    return `Transfer: ${getTransferSummaryLabels(tx, inrBanks).summary}`;
   }
-  return resolveTransactionPocket(tx) === 'wallet'
-    ? 'Wallet (By Hand)'
-    : 'Bank';
+  const pocket = resolveTransactionPocket(tx, inrBanks);
+  return getPocketNameById(pocket, tx.currency, inrBanks);
 }
 
 function formatSignedCurrencyLabel(amount, currency) {
   return `${amount < 0 ? '-' : ''}${currency} ${formatAmount(amount, currency)}`;
 }
 
+function getPocketBreakdownEntries(section) {
+  const isInr = isInrCurrency(section.currency);
+  const banks = section.inrBanks || normalizeInrBanks(null);
+  const entries = [
+    {
+      label: isInr ? formatBankAccountHeading(banks.bank1) : 'Bank',
+      income: section.bankIncome,
+      expense: section.bankExpense,
+      balance: section.bankBalance,
+      isTotal: false,
+    },
+  ];
+
+  if (isInr && banks.bank2) {
+    entries.push({
+      label: formatBankAccountHeading(banks.bank2),
+      income: section.bank2Income,
+      expense: section.bank2Expense,
+      balance: section.bank2Balance,
+      isTotal: false,
+    });
+  }
+
+  entries.push(
+    {
+      label: 'Wallet (By Hand)',
+      income: section.walletIncome,
+      expense: section.walletExpense,
+      balance: section.walletBalance,
+      isTotal: false,
+    },
+    {
+      label:
+        isInr && banks.bank2
+          ? 'Combined Total (Banks + Wallet)'
+          : 'Combined Total (Bank + Wallet)',
+      income: section.totalIncome,
+      expense: section.totalExpense,
+      balance: section.netBalance,
+      isTotal: true,
+    }
+  );
+
+  return entries;
+}
+
 function buildPocketBreakdownRows(section) {
   return [
     ['Pocket', 'Total Income', 'Total Expense', 'Net Balance'],
-    [
-      'Bank',
-      formatSignedCurrencyLabel(section.bankIncome, section.currency),
-      formatSignedCurrencyLabel(section.bankExpense, section.currency),
-      formatSignedCurrencyLabel(section.bankBalance, section.currency),
-    ],
-    [
-      'Wallet (By Hand)',
-      formatSignedCurrencyLabel(section.walletIncome, section.currency),
-      formatSignedCurrencyLabel(section.walletExpense, section.currency),
-      formatSignedCurrencyLabel(section.walletBalance, section.currency),
-    ],
-    [
-      'Combined Total (Bank + Wallet)',
-      formatSignedCurrencyLabel(section.totalIncome, section.currency),
-      formatSignedCurrencyLabel(section.totalExpense, section.currency),
-      formatSignedCurrencyLabel(section.netBalance, section.currency),
-    ],
+    ...getPocketBreakdownEntries(section).map((entry) => [
+      entry.label,
+      formatSignedCurrencyLabel(entry.income, section.currency),
+      formatSignedCurrencyLabel(entry.expense, section.currency),
+      formatSignedCurrencyLabel(entry.balance, section.currency),
+    ]),
   ];
 }
 
@@ -395,7 +445,7 @@ export function exportTransactionsToExcel({
           getExportTypeLabel(tx),
           cat.name,
           formatTransactionNote(tx, customCategories),
-          getExportPocketLabel(tx),
+          getExportPocketLabel(tx, section.inrBanks),
           tx.paymentMode,
           tx.currency,
           tx.type === 'expense' ? -tx.amount : tx.amount,
@@ -414,18 +464,27 @@ export function exportTransactionsToExcel({
       ]);
     }
 
+    const reconciledRows = [];
+    for (const entry of getPocketBreakdownEntries(section)) {
+      if (entry.isTotal) {
+        reconciledRows.push(
+          [`${entry.label} Income`, entry.income, '', '', '', '', '', ''],
+          [`${entry.label} Expense`, entry.expense, '', '', '', '', '', ''],
+          [entry.label, entry.balance, '', '', '', '', '', '']
+        );
+      } else {
+        reconciledRows.push(
+          [`${entry.label} - Income`, entry.income, '', '', '', '', '', ''],
+          [`${entry.label} - Expense`, entry.expense, '', '', '', '', '', ''],
+          [`${entry.label} - Net Balance`, entry.balance, '', '', '', '', '', '']
+        );
+      }
+    }
+
     txSheetRows.push(
       [],
       [`${section.title} Reconciled Totals`, '', '', '', '', '', '', ''],
-      ['Total Bank Income', section.bankIncome, '', '', '', '', '', ''],
-      ['Total Bank Expense', section.bankExpense, '', '', '', '', '', ''],
-      ['Net Bank Balance', section.bankBalance, '', '', '', '', '', ''],
-      ['Total Wallet Income', section.walletIncome, '', '', '', '', '', ''],
-      ['Total Wallet Expense', section.walletExpense, '', '', '', '', '', ''],
-      ['Net Wallet (By Hand) Balance', section.walletBalance, '', '', '', '', '', ''],
-      ['Combined Total Income', section.totalIncome, '', '', '', '', '', ''],
-      ['Combined Total Expense', section.totalExpense, '', '', '', '', '', ''],
-      ['Net Combined Balance', section.netBalance, '', '', '', '', '', '']
+      ...reconciledRows
     );
 
     const txSheet = XLSX.utils.aoa_to_sheet(txSheetRows);
@@ -644,38 +703,19 @@ export function exportTransactionsToPdf({
     );
     currentY += 6;
 
+    const pocketEntries = getPocketBreakdownEntries(section);
     autoTable(doc, {
       startY: currentY,
       head: [['Pocket', 'Total Income', 'Total Expense', 'Net Balance']],
-      body: [
-        [
-          'Bank',
-          `+ ${formatCurrencyValue(section.bankIncome, section.currency)}`,
-          `- ${formatCurrencyValue(section.bankExpense, section.currency)}`,
-          `${section.bankBalance < 0 ? '-' : ''}${formatCurrencyValue(
-            section.bankBalance,
-            section.currency
-          )}`,
-        ],
-        [
-          'Wallet (By Hand)',
-          `+ ${formatCurrencyValue(section.walletIncome, section.currency)}`,
-          `- ${formatCurrencyValue(section.walletExpense, section.currency)}`,
-          `${section.walletBalance < 0 ? '-' : ''}${formatCurrencyValue(
-            section.walletBalance,
-            section.currency
-          )}`,
-        ],
-        [
-          'Combined Total (Bank + Wallet)',
-          `+ ${formatCurrencyValue(section.totalIncome, section.currency)}`,
-          `- ${formatCurrencyValue(section.totalExpense, section.currency)}`,
-          `${section.netBalance < 0 ? '-' : ''}${formatCurrencyValue(
-            section.netBalance,
-            section.currency
-          )}`,
-        ],
-      ],
+      body: pocketEntries.map((entry) => [
+        entry.label,
+        `+ ${formatCurrencyValue(entry.income, section.currency)}`,
+        `- ${formatCurrencyValue(entry.expense, section.currency)}`,
+        `${entry.balance < 0 ? '-' : ''}${formatCurrencyValue(
+          entry.balance,
+          section.currency
+        )}`,
+      ]),
       theme: 'grid',
       rowPageBreak: 'avoid',
       headStyles: {
@@ -695,7 +735,10 @@ export function exportTransactionsToPdf({
         3: { cellWidth: 110, halign: 'right', fontStyle: 'bold' },
       },
       didParseCell: (hookData) => {
-        if (hookData.section === 'body' && hookData.row.index === 2) {
+        if (
+          hookData.section === 'body' &&
+          hookData.row.index === pocketEntries.length - 1
+        ) {
           hookData.cell.styles.fillColor = [236, 253, 245];
           hookData.cell.styles.fontStyle = 'bold';
         }
@@ -834,7 +877,7 @@ export function exportTransactionsToPdf({
           getExportTypeLabel(tx),
           cat.name,
           formatTransactionNote(tx, customCategories),
-          getExportPocketLabel(tx),
+          getExportPocketLabel(tx, section.inrBanks),
           tx.currency,
           amountStr,
         ];

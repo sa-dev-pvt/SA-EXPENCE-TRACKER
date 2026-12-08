@@ -250,8 +250,13 @@ export function getCategoriesForType(type, customCategories) {
 
 export function resolveCategoryMeta(categoryId, type, customCategories) {
   if (type === 'transfer') {
-    const transferAlias =
-      LEGACY_CATEGORY_ALIASES[categoryId] || LEGACY_CATEGORY_ALIASES.bank_to_wallet;
+    const transferAlias = LEGACY_CATEGORY_ALIASES[categoryId] || {
+      id: categoryId || 'bank_to_wallet',
+      name: 'Pocket Transfer',
+      icon: 'ArrowLeftRight',
+      badgeClass:
+        'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
+    };
     return {
       ...transferAlias,
       IconComponent: ICON_REGISTRY[transferAlias.icon] || ArrowLeftRight,

@@ -12,7 +12,7 @@ create table if not exists public.transactions (
   note text not null default '',
   date date not null,
   payment_mode text not null default 'Card',
-  pocket text not null default 'bank' check (pocket in ('bank', 'wallet')),
+  pocket text not null default 'bank' check (pocket in ('bank', 'bank2', 'wallet')),
   slot text not null default 'primary' check (slot in ('primary', 'secondary')),
   created_at timestamptz not null default now()
 );
@@ -23,6 +23,13 @@ alter table public.transactions
 
 alter table public.transactions
   add column if not exists slot text not null default 'primary';
+
+alter table public.transactions
+  drop constraint if exists transactions_pocket_check;
+
+alter table public.transactions
+  add constraint transactions_pocket_check
+  check (pocket in ('bank', 'bank2', 'wallet'));
 
 alter table public.transactions
   drop constraint if exists transactions_type_check;

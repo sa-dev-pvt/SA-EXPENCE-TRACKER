@@ -1,4 +1,8 @@
 import { Clock, Landmark, Wallet } from 'lucide-react';
+import {
+  getPocketNameById,
+  getTransferSummaryLabels,
+} from '../data/bankAccounts';
 import { resolveCategoryMeta } from '../data/categories';
 import { formatCurrencyValue } from '../data/currencies';
 import { isOfflineTempId } from '../data/offlineStore';
@@ -17,6 +21,7 @@ const MODE_BADGE_STYLES = {
 export default function TransactionRow({
   transaction,
   customCategories,
+  inrBanks,
   onSelect,
   compact = false,
 }) {
@@ -26,7 +31,11 @@ export default function TransactionRow({
   const isTransfer = type === 'transfer';
   const isPendingSync =
     transaction.syncStatus === 'pending' || isOfflineTempId(transaction.id);
-  const pocket = resolveTransactionPocket(transaction);
+  const pocket = resolveTransactionPocket(transaction, inrBanks);
+  const pocketLabel = isTransfer
+    ? getTransferSummaryLabels(transaction, inrBanks, { shortWallet: true })
+        .summary
+    : getPocketNameById(pocket, currency, inrBanks, { shortWallet: true });
   const categoryMeta = resolveCategoryMeta(category, type, customCategories);
   const CategoryIcon = categoryMeta.IconComponent;
   const modeStyle =
@@ -66,30 +75,36 @@ export default function TransactionRow({
             {title}
           </p>
 
-          {!isTransfer && (
+          {!isTransfer ? (
             <span
-              className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${
+              className={`inline-flex max-w-[140px] shrink-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${
                 pocket === 'wallet'
                   ? 'border-amber-200/80 bg-amber-50 text-amber-700 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-300'
                   : 'border-sky-200/80 bg-sky-50 text-sky-700 dark:border-sky-800/60 dark:bg-sky-950/50 dark:text-sky-300'
               }`}
             >
               {pocket === 'wallet' ? (
-                <Wallet className="h-2.5 w-2.5" aria-hidden="true" />
+                <Wallet className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
               ) : (
-                <Landmark className="h-2.5 w-2.5" aria-hidden="true" />
+                <Landmark className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
               )}
-              {pocket === 'wallet' ? 'Wallet' : 'Bank'}
+              <span className="truncate">{pocketLabel}</span>
+            </span>
+          ) : (
+            <span className="inline-flex max-w-[175px] shrink-0 items-center rounded-md border border-sky-200/80 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700 dark:border-sky-800/60 dark:bg-sky-950/50 dark:text-sky-300">
+              <span className="truncate">{pocketLabel}</span>
             </span>
           )}
 
-          {paymentMode && paymentMode !== 'Bank' && (
-            <span
-              className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${modeStyle}`}
-            >
-              {paymentMode}
-            </span>
-          )}
+          {paymentMode &&
+            paymentMode !== 'Bank' &&
+            paymentMode !== 'Transfer' && (
+              <span
+                className={`inline-flex shrink-0 items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${modeStyle}`}
+              >
+                {paymentMode}
+              </span>
+            )}
 
           {isPendingSync && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-amber-200/90 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-amber-700 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-300">

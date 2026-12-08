@@ -6,6 +6,7 @@ import PrivacyPolicyScreen from './components/PrivacyPolicyScreen';
 import ResetPasswordScreen from './components/ResetPasswordScreen';
 import SignUpScreen from './components/SignUpScreen';
 import VerifyEmailScreen from './components/VerifyEmailScreen';
+import { DEFAULT_INR_BANKS, normalizeInrBanks } from './data/bankAccounts';
 import { CUSTOM_CATEGORIES_STORAGE_KEY } from './data/categories';
 import { syncCloudUserProfile } from './data/cloudSync';
 import {
@@ -131,6 +132,7 @@ function readStoredUser() {
             : 'INR',
         currencyMode:
           parsed.currencyMode === 'single' ? 'single' : 'dual',
+        inrBanks: normalizeInrBanks(parsed.inrBanks),
       };
     }
   } catch {
@@ -166,6 +168,7 @@ function mapSupabaseUserToProfile(supabaseUser) {
     primaryCurrency: meta.primary_currency || 'KWD',
     secondaryCurrency: meta.secondary_currency || 'INR',
     currencyMode: meta.currency_mode === 'single' ? 'single' : 'dual',
+    inrBanks: normalizeInrBanks(meta.inr_banks),
   };
 }
 
@@ -385,6 +388,9 @@ function AppContent() {
             secondaryCurrency: stored?.secondaryCurrency || 'INR',
             currencyMode:
               stored?.currencyMode === 'single' ? 'single' : 'dual',
+            inrBanks: stored?.inrBanks
+              ? normalizeInrBanks(stored.inrBanks)
+              : DEFAULT_INR_BANKS,
           };
 
     persistUserProfile(userPayload);
@@ -424,6 +430,7 @@ function AppContent() {
       primaryCurrency,
       secondaryCurrency,
       currencyMode: currencyMode === 'single' ? 'single' : 'dual',
+      inrBanks: DEFAULT_INR_BANKS,
     };
     persistUserProfile(userPayload);
     resetSampleTransactions(primaryCurrency, secondaryCurrency);

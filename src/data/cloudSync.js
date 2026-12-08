@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { normalizeInrBanks } from './bankAccounts';
 import { createUuid } from './transactions';
 
 const FULL_SELECT_COLS =
@@ -30,9 +31,11 @@ function mapDbTransactionToApp(row, fallbackMeta = null) {
   const validType =
     row.type === 'income' || row.type === 'transfer' ? row.type : 'expense';
   const validPocket =
-    row.pocket === 'wallet' || row.pocket === 'bank'
+    row.pocket === 'wallet' || row.pocket === 'bank' || row.pocket === 'bank2'
       ? row.pocket
-      : fallbackMeta?.pocket === 'wallet' || fallbackMeta?.pocket === 'bank'
+      : fallbackMeta?.pocket === 'wallet' ||
+          fallbackMeta?.pocket === 'bank' ||
+          fallbackMeta?.pocket === 'bank2'
         ? fallbackMeta.pocket
         : row.payment_mode === 'Cash'
           ? 'wallet'
@@ -74,7 +77,8 @@ function mapAppTransactionToDb(tx, userId, includeExtendedCols = true) {
   };
 
   if (includeExtendedCols) {
-    base.pocket = tx.pocket === 'wallet' ? 'wallet' : 'bank';
+    base.pocket =
+      tx.pocket === 'wallet' || tx.pocket === 'bank2' ? tx.pocket : 'bank';
     base.slot = tx.slot === 'secondary' ? 'secondary' : 'primary';
   }
 
@@ -312,6 +316,7 @@ export async function syncCloudUserProfile(profile) {
         primary_currency: profile.primaryCurrency,
         secondary_currency: profile.secondaryCurrency,
         currency_mode: profile.currencyMode === 'single' ? 'single' : 'dual',
+        inr_banks: normalizeInrBanks(profile.inrBanks),
       },
     });
     return { error };
