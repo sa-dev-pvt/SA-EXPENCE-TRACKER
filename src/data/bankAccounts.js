@@ -43,12 +43,20 @@ export function normalizeBankAccounts(raw) {
   };
 }
 
-function hasCustomBankSettings(banks) {
+export function hasCustomBankSettings(banks) {
   if (!banks) return false;
   return Boolean(
     banks.bank2 ||
       (banks.bank1?.name && banks.bank1.name !== 'Bank') ||
       banks.bank1?.details
+  );
+}
+
+export function hasCustomSlotBanks(slotBanks) {
+  if (!slotBanks || typeof slotBanks !== 'object') return false;
+  return (
+    hasCustomBankSettings(slotBanks.primary) ||
+    hasCustomBankSettings(slotBanks.secondary)
   );
 }
 

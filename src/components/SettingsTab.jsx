@@ -6,6 +6,7 @@ import {
   ChevronRight,
   CircleQuestionMark,
   Cloud,
+  CloudOff,
   Coins,
   FileSpreadsheet,
   FileText,
@@ -77,8 +78,10 @@ export default function SettingsTab({
   onUpdateSlotBanks,
   onClearAllData,
   onLogout,
+  onOpenCloudAuth,
   onOpenPrivacyPolicy,
 }) {
+  const isCloudMode = Boolean(isSupabaseConfigured && user?.id);
   const isSingleMode = user.currencyMode === 'single';
   const [bankSettingsSlot, setBankSettingsSlot] = useState('primary');
   const activeBankSlot =
@@ -237,6 +240,78 @@ export default function SettingsTab({
         )}
       </div>
 
+      {/* Cloud Storage & Backup Card */}
+      <section
+        aria-label="Cloud Storage and Backup"
+        className={`rounded-2xl border p-4 ${
+          isCloudMode
+            ? 'border-emerald-200/80 bg-emerald-50/50 dark:border-emerald-900/60 dark:bg-emerald-950/25'
+            : 'border-slate-200/80 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-800/50'
+        }`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <div
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                isCloudMode
+                  ? 'bg-emerald-100 text-[#059669] dark:bg-emerald-950 dark:text-emerald-400'
+                  : 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400'
+              }`}
+            >
+              {isCloudMode ? (
+                <Cloud className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <CloudOff className="h-5 w-5" aria-hidden="true" />
+              )}
+            </div>
+
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Cloud Storage &amp; Backup
+              </h3>
+              {isCloudMode ? (
+                <p className="truncate text-xs font-medium text-slate-600 dark:text-slate-300">
+                  {user.email}
+                </p>
+              ) : (
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-400">
+                  Local Mode (Not backed up to cloud)
+                </p>
+              )}
+            </div>
+          </div>
+
+          {isCloudMode && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-bold text-[#059669] dark:bg-emerald-950/80 dark:text-emerald-400">
+              <Check className="h-3 w-3" aria-hidden="true" />
+              Cloud Sync Active
+            </span>
+          )}
+        </div>
+
+        <div className="mt-3.5">
+          {isCloudMode ? (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-[0.99] dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sign Out</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenCloudAuth?.('signup')}
+              className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#059669] px-4 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 active:scale-[0.99]"
+            >
+              <Cloud className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Connect Gmail for Cloud Storage</span>
+            </button>
+          )}
+        </div>
+      </section>
+
       {/* User Details & Currency Preferences Card */}
       <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-slate-50/60 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-800/50">
         <div className="flex items-center gap-3 p-4">
@@ -245,13 +320,13 @@ export default function SettingsTab({
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Full Name
+              Account Mode
             </p>
             <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
-              {user.name}
+              {isCloudMode ? user.name : 'Guest (Local Device)'}
             </p>
           </div>
-          {isSupabaseConfigured && (
+          {isCloudMode && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-[#059669] dark:bg-emerald-950/60 dark:text-emerald-400">
               <Cloud className="h-3 w-3" aria-hidden="true" />
               Cloud Sync
@@ -259,19 +334,21 @@ export default function SettingsTab({
           )}
         </div>
 
-        <div className="flex items-center gap-3 p-4">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200/70 text-slate-600 dark:bg-slate-700/70 dark:text-slate-300">
-            <Mail className="h-5 w-5" aria-hidden="true" />
+        {isCloudMode && user.email && (
+          <div className="flex items-center gap-3 p-4">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-200/70 text-slate-600 dark:bg-slate-700/70 dark:text-slate-300">
+              <Mail className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Connected Gmail
+              </p>
+              <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
+                {user.email}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Email
-            </p>
-            <p className="truncate text-sm font-medium text-slate-900 dark:text-slate-100">
-              {user.email}
-            </p>
-          </div>
-        </div>
+        )}
 
         <div className="space-y-3 p-4">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
@@ -505,8 +582,8 @@ export default function SettingsTab({
         )}
       </section>
 
-      {/* Clear All Data & Logout Actions */}
-      <div className="space-y-3 pt-1">
+      {/* Clear All Data Action */}
+      <div className="pt-1">
         <button
           type="button"
           onClick={() => setIsClearModalOpen(true)}
@@ -528,15 +605,6 @@ export default function SettingsTab({
               <span>Clear All Data</span>
             </>
           )}
-        </button>
-
-        <button
-          type="button"
-          onClick={onLogout}
-          className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-2xl bg-rose-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-rose-700 active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:bg-rose-600 dark:hover:bg-rose-500 dark:focus-visible:ring-offset-slate-900"
-        >
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          <span>Logout</span>
         </button>
       </div>
 

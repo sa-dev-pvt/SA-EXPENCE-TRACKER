@@ -467,6 +467,23 @@ export function sanitizeTransactionList(list) {
   return list.map((tx, idx) => sanitizeTransaction(tx, idx)).filter(Boolean);
 }
 
+export function loadStoredTransactions() {
+  try {
+    const raw = localStorage.getItem(TRANSACTIONS_STORAGE_KEY);
+    if (raw !== null) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((tx, idx) => sanitizeTransaction(tx, idx))
+          .filter(Boolean);
+      }
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return [];
+}
+
 export function loadOrSeedTransactions(primaryCurrency, secondaryCurrency) {
   try {
     const raw = localStorage.getItem(TRANSACTIONS_STORAGE_KEY);

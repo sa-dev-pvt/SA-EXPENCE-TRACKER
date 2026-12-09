@@ -46,14 +46,16 @@ import {
 import {
   computePocketMetrics,
   createUuid,
-  loadOrSeedTransactions,
+  loadStoredTransactions,
   resolveTransactionSlot,
   saveTransactions,
 } from '../data/transactions';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { getTodayIsoDate } from '../utils/dateUtils';
 import AddTransactionModal from './AddTransactionModal';
 import AnalyticsTab from './AnalyticsTab';
 import BankAccountsModal from './BankAccountsModal';
+import CloudPromptModal from './CloudPromptModal';
 import DashboardHome from './DashboardHome';
 import HistoryTab from './HistoryTab';
 import SettingsTab from './SettingsTab';
@@ -61,53 +63,53 @@ import ThemeToggle from './ThemeToggle';
 import TransferModal from './TransferModal';
 import WalletBadge from './WalletBadge';
 
-function readUserProfile(fallbackUser) {
+const CLOUD_PROMPT_DISMISSED_KEY = 'sa_expence_cloud_prompt_dismissed';
+
+function hasDismissedCloudPrompt() {
   try {
-    const raw = localStorage.getItem('sa_expence_user');
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        const primaryCurrency =
-          parsed.primaryCurrency || fallbackUser?.primaryCurrency || 'KWD';
-        const secondaryCurrency =
-          parsed.secondaryCurrency || fallbackUser?.secondaryCurrency || 'INR';
-        return {
-          id: parsed.id || fallbackUser?.id || null,
-          name: parsed.name || fallbackUser?.name || 'User',
-          email: parsed.email || fallbackUser?.email || '',
-          primaryCurrency,
-          secondaryCurrency,
-          currencyMode:
-            parsed.currencyMode === 'single'
-              ? 'single'
-              : fallbackUser?.currencyMode === 'single'
-                ? 'single'
-                : 'dual',
-          slotBanks: normalizeSlotBanks(
-            parsed.slotBanks || fallbackUser?.slotBanks,
-            parsed.inrBanks || fallbackUser?.inrBanks,
-            { primaryCurrency, secondaryCurrency }
-          ),
-        };
-      }
-    }
+    return localStorage.getItem(CLOUD_PROMPT_DISMISSED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function markCloudPromptDismissed() {
+  try {
+    localStorage.setItem(CLOUD_PROMPT_DISMISSED_KEY, 'true');
   } catch {
     // Ignore storage errors
   }
+}
+
+function readUserProfile(fallbackUser) {
   const primaryCurrency = fallbackUser?.primaryCurrency || 'KWD';
   const secondaryCurrency = fallbackUser?.secondaryCurrency || 'INR';
+  if (fallbackUser && typeof fallbackUser === 'object') {
+    return {
+      id: fallbackUser.id || null,
+      name: fallbackUser.name || (fallbackUser.id ? 'User' : 'Guest'),
+      email: fallbackUser.email || '',
+      primaryCurrency,
+      secondaryCurrency,
+      currencyMode: fallbackUser.currencyMode === 'single' ? 'single' : 'dual',
+      slotBanks: normalizeSlotBanks(
+        fallbackUser.slotBanks,
+        fallbackUser.inrBanks,
+        { primaryCurrency, secondaryCurrency }
+      ),
+    };
+  }
   return {
-    id: fallbackUser?.id || null,
-    name: fallbackUser?.name || 'User',
-    email: fallbackUser?.email || '',
-    primaryCurrency,
-    secondaryCurrency,
-    currencyMode: fallbackUser?.currencyMode === 'single' ? 'single' : 'dual',
-    slotBanks: normalizeSlotBanks(
-      fallbackUser?.slotBanks,
-      fallbackUser?.inrBanks,
-      { primaryCurrency, secondaryCurrency }
-    ),
+    id: null,
+    name: 'Guest',
+    email: '',
+    primaryCurrency: 'KWD',
+    secondaryCurrency: 'INR',
+    currencyMode: 'dual',
+    slotBanks: normalizeSlotBanks(DEFAULT_SLOT_BANKS, null, {
+      primaryCurrency: 'KWD',
+      secondaryCurrency: 'INR',
+    }),
   };
 }
 
@@ -115,26 +117,30 @@ export default function DashboardScreen({
   theme,
   onToggleTheme,
   user,
+  activeTab: controlledTab,
+  onTabChange,
   onUpdateUser,
   onLogout,
+  onOpenCloudAuth,
   onOpenPrivacyPolicy,
 }) {
   const profile = readUserProfile(user);
   const isCloudMode = Boolean(isSupabaseConfigured && profile.id);
   const profileRef = useRef(profile);
 
-  const [activeTab, setActiveTab] = useState('home');
-  const [selectedMonth, setSelectedMonth] = useState('2026-12');
+  const [internalTab, setInternalTab] = useState('home');
+  const activeTab = controlledTab ?? internalTab;
+  const setActiveTab = onTabChange ?? setInternalTab;
+  const [selectedMonth, setSelectedMonth] = useState(() =>
+    getTodayIsoDate().slice(0, 7)
+  );
   const [activeCurrencySlot, setActiveCurrencySlot] = useState('primary');
   const effectiveCurrencySlot =
     profile.currencyMode === 'single' ? 'primary' : activeCurrencySlot;
 
   const [transactions, setTransactions] = useState(() => {
     if (!isCloudMode) {
-      return loadOrSeedTransactions(
-        profile.primaryCurrency,
-        profile.secondaryCurrency
-      );
+      return loadStoredTransactions();
     }
     const cached = readOfflineCache(profile.id);
     const queue = readOfflineQueue(profile.id);
@@ -170,6 +176,7 @@ export default function DashboardScreen({
   const [isTransferModalOpen, setIsTransferModalOpen] = useState(false);
   const [editingTransfer, setEditingTransfer] = useState(null);
   const [bankEditorSlot, setBankEditorSlot] = useState(null);
+  const [isCloudPromptOpen, setIsCloudPromptOpen] = useState(false);
 
   const isSyncingRef = useRef(false);
   const syncedTimerRef = useRef(null);
@@ -568,6 +575,10 @@ export default function DashboardScreen({
     handleCloseModal();
     handleCloseTransferModal();
 
+    if (!isCloudMode && !isUpdate && !hasDismissedCloudPrompt()) {
+      setIsCloudPromptOpen(true);
+    }
+
     if (isCloudMode && profile.id) {
       setSyncError('');
 
@@ -672,6 +683,10 @@ export default function DashboardScreen({
     saveTransactions(updated);
     handleCloseModal();
     handleCloseTransferModal();
+
+    if (!isCloudMode && !isUpdate && !hasDismissedCloudPrompt()) {
+      setIsCloudPromptOpen(true);
+    }
 
     if (isCloudMode && profile.id) {
       setSyncError('');
@@ -957,6 +972,7 @@ export default function DashboardScreen({
               onUpdateSlotBanks={handleUpdateSlotBanks}
               onClearAllData={handleClearAllData}
               onLogout={onLogout}
+              onOpenCloudAuth={onOpenCloudAuth}
               onOpenPrivacyPolicy={onOpenPrivacyPolicy}
             />
           </div>
@@ -1132,6 +1148,19 @@ export default function DashboardScreen({
           />
         );
       })()}
+
+      <CloudPromptModal
+        isOpen={isCloudPromptOpen}
+        onEnableCloud={() => {
+          markCloudPromptDismissed();
+          setIsCloudPromptOpen(false);
+          onOpenCloudAuth?.('signup');
+        }}
+        onDismiss={() => {
+          markCloudPromptDismissed();
+          setIsCloudPromptOpen(false);
+        }}
+      />
     </div>
   );
 }

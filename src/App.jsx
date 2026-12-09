@@ -1,14 +1,16 @@
-import { Component, useEffect, useRef, useState } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Component, useCallback, useEffect, useRef, useState } from 'react';
+import CloudAuthModal from './components/CloudAuthModal';
 import DashboardScreen from './components/DashboardScreen';
-import LoginScreen from './components/LoginScreen';
 import PrivacyPolicyScreen from './components/PrivacyPolicyScreen';
 import ResetPasswordScreen from './components/ResetPasswordScreen';
-import SignUpScreen from './components/SignUpScreen';
-import VerifyEmailScreen from './components/VerifyEmailScreen';
 import { DEFAULT_SLOT_BANKS, normalizeSlotBanks } from './data/bankAccounts';
 import { CUSTOM_CATEGORIES_STORAGE_KEY } from './data/categories';
-import { syncCloudUserProfile } from './data/cloudSync';
+import {
+  GUEST_CUSTOMIZED_STORAGE_KEY,
+  mapSupabaseUserToProfile,
+  migrateGuestDataToCloud,
+  syncCloudUserProfile,
+} from './data/cloudSync';
 import {
   clearOfflineUserStorage,
   enqueueOfflineOperation,
@@ -17,16 +19,12 @@ import {
   readOfflineQueue,
   writeOfflineCache,
 } from './data/offlineStore';
-import {
-  TRANSACTIONS_STORAGE_KEY,
-  resetSampleTransactions,
-} from './data/transactions';
+import { TRANSACTIONS_STORAGE_KEY } from './data/transactions';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 
 const THEME_STORAGE_KEY = 'sa_expence_theme';
 const USER_STORAGE_KEY = 'sa_expence_user';
 const SESSION_STORAGE_KEY = 'sa_expence_session';
-const REMEMBER_EMAIL_KEY = 'sa_expence_remember_email';
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -154,40 +152,42 @@ function hasActiveSession() {
   }
 }
 
-function readRememberedEmail() {
-  try {
-    return localStorage.getItem(REMEMBER_EMAIL_KEY) || '';
-  } catch {
-    return '';
-  }
-}
-
-function mapSupabaseUserToProfile(supabaseUser) {
-  const meta = supabaseUser.user_metadata || {};
-  const email = supabaseUser.email || '';
-  const fallbackName = email.split('@')[0] || 'User';
-  const primaryCurrency = meta.primary_currency || 'KWD';
-  const secondaryCurrency = meta.secondary_currency || 'INR';
+function createDefaultGuestProfile() {
   return {
-    id: supabaseUser.id,
-    name: meta.full_name || fallbackName,
-    email,
-    primaryCurrency,
-    secondaryCurrency,
-    currencyMode: meta.currency_mode === 'single' ? 'single' : 'dual',
-    slotBanks: normalizeSlotBanks(meta.slot_banks, meta.inr_banks, {
-      primaryCurrency,
-      secondaryCurrency,
+    id: null,
+    name: 'Guest',
+    email: '',
+    primaryCurrency: 'KWD',
+    secondaryCurrency: 'INR',
+    currencyMode: 'dual',
+    slotBanks: normalizeSlotBanks(DEFAULT_SLOT_BANKS, null, {
+      primaryCurrency: 'KWD',
+      secondaryCurrency: 'INR',
     }),
   };
+}
+
+function getGuestBootProfile() {
+  const stored = readStoredUser();
+  if (stored && !stored.id) {
+    return {
+      ...stored,
+      id: null,
+      name: stored.name || 'Guest',
+      email: '',
+    };
+  }
+  return createDefaultGuestProfile();
 }
 
 function persistUserProfile(profile) {
   try {
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(profile));
-    localStorage.setItem(SESSION_STORAGE_KEY, 'active');
     if (profile?.id) {
+      localStorage.setItem(SESSION_STORAGE_KEY, 'active');
       writeOfflineCache(profile.id, { profile });
+    } else {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
     }
   } catch {
     // Ignore storage errors
@@ -197,14 +197,16 @@ function persistUserProfile(profile) {
 function getCachedBootUser() {
   if (!hasActiveSession()) return null;
   const stored = readStoredUser();
-  if (!stored) return null;
-  if (stored.id) {
-    const cached = readOfflineCache(stored.id);
-    if (cached?.profile) {
-      return { ...stored, ...cached.profile, id: stored.id };
-    }
+  if (!stored || !stored.id) return null;
+  const cached = readOfflineCache(stored.id);
+  if (cached?.profile) {
+    return { ...stored, ...cached.profile, id: stored.id };
   }
   return stored;
+}
+
+function getInitialBootUser() {
+  return getCachedBootUser() || getGuestBootProfile();
 }
 
 function isBrowserOffline() {
@@ -217,19 +219,26 @@ function isPrivacyPath() {
 }
 
 function AppContent() {
-  const initialCachedUser = getCachedBootUser();
   const [theme, setTheme] = useState(getInitialTheme);
   const [showPrivacyRoute, setShowPrivacyRoute] = useState(() => isPrivacyPath());
-  const [authChecking, setAuthChecking] = useState(
-    () => isSupabaseConfigured && !initialCachedUser
-  );
-  const [activeUser, setActiveUser] = useState(() => initialCachedUser);
-  const [screen, setScreen] = useState(() =>
-    initialCachedUser ? 'dashboard' : 'login'
-  );
-  const [pendingVerificationEmail, setPendingVerificationEmail] = useState('');
-  const [rememberedEmail, setRememberedEmail] = useState(readRememberedEmail);
+  const [activeUser, setActiveUser] = useState(() => getInitialBootUser());
+  const [screen, setScreen] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState('home');
+  const [isCloudAuthOpen, setIsCloudAuthOpen] = useState(false);
+  const [cloudAuthInitialMode, setCloudAuthInitialMode] = useState('signup');
+
+  const activeUserRef = useRef(activeUser);
+  const cloudAuthOpenRef = useRef(isCloudAuthOpen);
   const recoveryFlowActiveRef = useRef(false);
+  const migrationInFlightRef = useRef(null);
+
+  useEffect(() => {
+    activeUserRef.current = activeUser;
+  }, [activeUser]);
+
+  useEffect(() => {
+    cloudAuthOpenRef.current = isCloudAuthOpen;
+  }, [isCloudAuthOpen]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -249,54 +258,89 @@ function AppContent() {
     }
   }, [theme]);
 
+  const resolveAndMigrateCloudSession = useCallback(
+    async (supabaseUser, { preferGuestSettings = false } = {}) => {
+      if (!supabaseUser?.id) return null;
+
+      let profile;
+      const currentUser = activeUserRef.current;
+
+      if (currentUser?.id === supabaseUser.id) {
+        profile = mapSupabaseUserToProfile(supabaseUser);
+      } else {
+        if (migrationInFlightRef.current?.userId === supabaseUser.id) {
+          const res = await migrationInFlightRef.current.promise;
+          profile = res.profile;
+        } else {
+          const guestProfile =
+            currentUser && !currentUser.id ? currentUser : null;
+          const promise = migrateGuestDataToCloud(supabaseUser, {
+            guestProfile,
+            preferGuestSettings,
+          });
+          migrationInFlightRef.current = {
+            userId: supabaseUser.id,
+            promise,
+          };
+          try {
+            const res = await promise;
+            profile = res.profile;
+          } finally {
+            if (migrationInFlightRef.current?.userId === supabaseUser.id) {
+              migrationInFlightRef.current = null;
+            }
+          }
+        }
+      }
+
+      const hasPendingProfileSync = readOfflineQueue(profile.id).some(
+        (item) => item.op === 'profile_update'
+      );
+      if (hasPendingProfileSync) {
+        const cached = readOfflineCache(profile.id);
+        if (cached?.profile) {
+          profile = { ...profile, ...cached.profile, id: profile.id };
+        }
+      }
+
+      persistUserProfile(profile);
+      activeUserRef.current = profile;
+      setActiveUser(profile);
+      return profile;
+    },
+    []
+  );
+
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return undefined;
 
     let mounted = true;
 
-    const applySession = (session, eventName) => {
+    const applySession = async (session, eventName) => {
       if (!mounted) return;
       const isRecoveryUrl =
         window.location.hash.includes('type=recovery') ||
         window.location.search.includes('type=recovery');
 
-      if (
-        eventName === 'PASSWORD_RECOVERY' ||
-        recoveryFlowActiveRef.current ||
-        (isRecoveryUrl && session?.user)
-      ) {
-        if (session?.user) {
-          const profile = mapSupabaseUserToProfile(session.user);
-          persistUserProfile(profile);
-          setActiveUser(profile);
-        }
+      const isExternalRecovery =
+        isRecoveryUrl ||
+        ((eventName === 'PASSWORD_RECOVERY' || recoveryFlowActiveRef.current) &&
+          !cloudAuthOpenRef.current);
+
+      if (isExternalRecovery && session?.user) {
+        recoveryFlowActiveRef.current = true;
+        await resolveAndMigrateCloudSession(session.user);
+        if (!mounted) return;
         setScreen('reset-password');
-        setAuthChecking(false);
         return;
       }
 
       if (session?.user) {
-        if (!session.user.email_confirmed_at) {
-          setPendingVerificationEmail(session.user.email || '');
-          setActiveUser(null);
-          setScreen('verify-email');
-        } else {
-          let profile = mapSupabaseUserToProfile(session.user);
-          const hasPendingProfileSync = readOfflineQueue(profile.id).some(
-            (item) => item.op === 'profile_update'
-          );
-          if (hasPendingProfileSync) {
-            const cached = readOfflineCache(profile.id);
-            if (cached?.profile) {
-              profile = { ...profile, ...cached.profile, id: profile.id };
-            }
-          }
-          persistUserProfile(profile);
-          setActiveUser(profile);
-          setScreen((prev) =>
-            prev === 'reset-password' ? 'reset-password' : 'dashboard'
-          );
-        }
+        await resolveAndMigrateCloudSession(session.user);
+        if (!mounted) return;
+        setScreen((prev) =>
+          prev === 'reset-password' ? 'reset-password' : 'dashboard'
+        );
       } else {
         const cachedUser = getCachedBootUser();
         const keepOfflineSession =
@@ -307,14 +351,19 @@ function AppContent() {
         if (keepOfflineSession) {
           setActiveUser(cachedUser);
           setScreen('dashboard');
-        } else {
-          setActiveUser(null);
-          setScreen((prev) =>
-            prev === 'signup' || prev === 'verify-email' ? prev : 'login'
-          );
+        } else if (activeUserRef.current?.id) {
+          // Signed out or expired cloud session -> return cleanly to Guest Mode
+          try {
+            localStorage.removeItem(SESSION_STORAGE_KEY);
+          } catch {
+            // Ignore storage errors
+          }
+          const guest = getGuestBootProfile();
+          activeUserRef.current = guest;
+          setActiveUser(guest);
+          setScreen('dashboard');
         }
       }
-      setAuthChecking(false);
     };
 
     supabase.auth
@@ -325,7 +374,6 @@ function AppContent() {
           if (cachedUser && mounted) {
             setActiveUser(cachedUser);
             setScreen('dashboard');
-            setAuthChecking(false);
             return;
           }
         }
@@ -336,12 +384,10 @@ function AppContent() {
         const cachedUser = getCachedBootUser();
         if (cachedUser) {
           setActiveUser(cachedUser);
-          setScreen('dashboard');
         } else {
-          setActiveUser(null);
-          setScreen('login');
+          setActiveUser(getGuestBootProfile());
         }
-        setAuthChecking(false);
+        setScreen('dashboard');
       });
 
     const { data: authListener } = supabase.auth.onAuthStateChange(
@@ -354,106 +400,38 @@ function AppContent() {
       mounted = false;
       authListener?.subscription?.unsubscribe();
     };
-  }, []);
+  }, [resolveAndMigrateCloudSession]);
 
   const toggleTheme = () => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   };
 
-  const handleLoginSuccess = ({ email, rememberMe, session }) => {
-    try {
-      if (rememberMe) {
-        localStorage.setItem(REMEMBER_EMAIL_KEY, email);
-        setRememberedEmail(email);
-      } else {
-        localStorage.removeItem(REMEMBER_EMAIL_KEY);
-        setRememberedEmail('');
-      }
-    } catch {
-      // Ignore storage errors
-    }
-
-    if (isSupabaseConfigured && session?.user) {
-      const profile = mapSupabaseUserToProfile(session.user);
-      persistUserProfile(profile);
-      setActiveUser(profile);
-      setScreen('dashboard');
-      return;
-    }
-
-    if (isSupabaseConfigured) {
-      return;
-    }
-
-    const stored = readStoredUser();
-    const fallbackName = email.split('@')[0] || 'User';
-    const userPayload =
-      stored && stored.email?.toLowerCase() === email.toLowerCase()
-        ? stored
-        : {
-            id: null,
-            name: fallbackName,
-            email,
-            primaryCurrency: stored?.primaryCurrency || 'KWD',
-            secondaryCurrency: stored?.secondaryCurrency || 'INR',
-            currencyMode:
-              stored?.currencyMode === 'single' ? 'single' : 'dual',
-            slotBanks: stored?.slotBanks
-              ? normalizeSlotBanks(stored.slotBanks, stored.inrBanks, {
-                  primaryCurrency: stored?.primaryCurrency || 'KWD',
-                  secondaryCurrency: stored?.secondaryCurrency || 'INR',
-                })
-              : DEFAULT_SLOT_BANKS,
-          };
-
-    persistUserProfile(userPayload);
-    setActiveUser(userPayload);
-    setScreen('dashboard');
+  const handleOpenCloudAuth = (initialMode = 'signup') => {
+    setCloudAuthInitialMode(initialMode === 'signin' ? 'signin' : 'signup');
+    setIsCloudAuthOpen(true);
   };
 
-  const handleVerificationRequired = (email) => {
-    setPendingVerificationEmail(email);
-    setScreen('verify-email');
-  };
-
-  const handleSignUpSuccess = ({
-    name,
-    email,
-    primaryCurrency,
-    secondaryCurrency,
-    currencyMode = 'single',
-    session,
-  }) => {
-    if (isSupabaseConfigured && session?.user) {
-      const profile = mapSupabaseUserToProfile(session.user);
-      persistUserProfile(profile);
-      setActiveUser(profile);
-      setScreen('dashboard');
-      return;
-    }
-
-    if (isSupabaseConfigured) {
-      return;
-    }
-
-    const userPayload = {
-      id: null,
-      name,
-      email,
-      primaryCurrency,
-      secondaryCurrency,
-      currencyMode: currencyMode === 'single' ? 'single' : 'dual',
-      slotBanks: DEFAULT_SLOT_BANKS,
-    };
-    persistUserProfile(userPayload);
-    resetSampleTransactions(primaryCurrency, secondaryCurrency);
-    setActiveUser(userPayload);
+  const handleCloudAuthSuccess = async (session, { isNewAccount = false } = {}) => {
+    if (!session?.user) return;
+    await resolveAndMigrateCloudSession(session.user, {
+      preferGuestSettings: isNewAccount,
+    });
     setScreen('dashboard');
   };
 
   const handleUpdateUser = async (updatedProfile) => {
     persistUserProfile(updatedProfile);
+    activeUserRef.current = updatedProfile;
     setActiveUser(updatedProfile);
+
+    if (!updatedProfile?.id) {
+      try {
+        localStorage.setItem(GUEST_CUSTOMIZED_STORAGE_KEY, 'true');
+      } catch {
+        // Ignore storage errors
+      }
+      return;
+    }
 
     if (isSupabaseConfigured && supabase && updatedProfile?.id) {
       if (isBrowserOffline()) {
@@ -477,7 +455,7 @@ function AppContent() {
   };
 
   const handleLogout = async () => {
-    const closingUserId = activeUser?.id || readStoredUser()?.id || null;
+    const closingUserId = activeUserRef.current?.id || readStoredUser()?.id || null;
     if (isSupabaseConfigured && supabase && !isBrowserOffline()) {
       try {
         await supabase.auth.signOut();
@@ -487,19 +465,21 @@ function AppContent() {
     }
     try {
       localStorage.removeItem(SESSION_STORAGE_KEY);
+      localStorage.removeItem(GUEST_CUSTOMIZED_STORAGE_KEY);
       if (closingUserId) {
         clearOfflineUserStorage(closingUserId);
       }
-      if (isSupabaseConfigured) {
-        localStorage.removeItem(USER_STORAGE_KEY);
-        localStorage.removeItem(TRANSACTIONS_STORAGE_KEY);
-        localStorage.removeItem(CUSTOM_CATEGORIES_STORAGE_KEY);
-      }
+      localStorage.removeItem(USER_STORAGE_KEY);
+      localStorage.removeItem(TRANSACTIONS_STORAGE_KEY);
+      localStorage.removeItem(CUSTOM_CATEGORIES_STORAGE_KEY);
     } catch {
       // Ignore storage errors
     }
-    setActiveUser(null);
-    setScreen('login');
+    const guestProfile = createDefaultGuestProfile();
+    persistUserProfile(guestProfile);
+    activeUserRef.current = guestProfile;
+    setActiveUser(guestProfile);
+    setScreen('dashboard');
   };
 
   useEffect(() => {
@@ -524,8 +504,7 @@ function AppContent() {
     setShowPrivacyRoute(false);
   };
 
-  const isDashboardScreen =
-    !showPrivacyRoute && !authChecking && screen === 'dashboard' && activeUser;
+  const isDashboardScreen = !showPrivacyRoute && screen === 'dashboard';
 
   return (
     <div
@@ -546,115 +525,43 @@ function AppContent() {
             onToggleTheme={toggleTheme}
             onBackToApp={closePrivacyPolicy}
           />
-        ) : authChecking ? (
-          <div className="flex flex-1 flex-col items-center justify-center gap-3 py-20">
-            <Loader2
-              className="h-8 w-8 animate-spin text-[#059669]"
-              aria-hidden="true"
-            />
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Restoring secure session...
-            </p>
-          </div>
+        ) : screen === 'reset-password' ? (
+          <ResetPasswordScreen
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            onComplete={() => {
+              recoveryFlowActiveRef.current = false;
+              window.history.replaceState(null, '', window.location.pathname);
+              setScreen('dashboard');
+            }}
+            onCancel={() => {
+              recoveryFlowActiveRef.current = false;
+              handleLogout();
+            }}
+          />
         ) : (
-          <>
-            {screen === 'login' && (
-              <LoginScreen
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                onSwitchToSignUp={() => setScreen('signup')}
-                onSuccess={handleLoginSuccess}
-                onRequireSignupVerification={(unverifiedEmail) => {
-                  setPendingVerificationEmail(unverifiedEmail);
-                  setScreen('verify-email');
-                }}
-                onRecoveryVerifyStart={() => {
-                  recoveryFlowActiveRef.current = true;
-                }}
-                onRecoveryVerifyFail={() => {
-                  recoveryFlowActiveRef.current = false;
-                }}
-                onRecoveryVerified={(session) => {
-                  recoveryFlowActiveRef.current = true;
-                  if (session?.user) {
-                    const profile = mapSupabaseUserToProfile(session.user);
-                    persistUserProfile(profile);
-                    setActiveUser(profile);
-                  }
-                  setScreen('reset-password');
-                }}
-                initialEmail={rememberedEmail}
-                initialRemember={Boolean(rememberedEmail)}
-                onOpenPrivacyPolicy={openPrivacyPolicy}
-              />
-            )}
-
-            {screen === 'signup' && (
-              <SignUpScreen
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                onBackToLogin={() => setScreen('login')}
-                onVerificationRequired={handleVerificationRequired}
-                onSuccess={handleSignUpSuccess}
-                onOpenPrivacyPolicy={openPrivacyPolicy}
-              />
-            )}
-
-            {screen === 'verify-email' && (
-              <VerifyEmailScreen
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                email={pendingVerificationEmail}
-                onVerified={(session) => {
-                  if (session?.user) {
-                    const profile = mapSupabaseUserToProfile(session.user);
-                    persistUserProfile(profile);
-                    setActiveUser(profile);
-                    setScreen('dashboard');
-                  }
-                }}
-                onBackToLogin={() => setScreen('login')}
-              />
-            )}
-
-            {screen === 'reset-password' && (
-              <ResetPasswordScreen
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                onComplete={() => {
-                  recoveryFlowActiveRef.current = false;
-                  window.history.replaceState(
-                    null,
-                    '',
-                    window.location.pathname
-                  );
-                  if (activeUser) {
-                    setScreen('dashboard');
-                  } else {
-                    setScreen('login');
-                  }
-                }}
-                onCancel={() => {
-                  recoveryFlowActiveRef.current = false;
-                  handleLogout();
-                }}
-              />
-            )}
-
-            {screen === 'dashboard' && activeUser && (
-              <DashboardScreen
-                key={activeUser.id || activeUser.email}
-                theme={theme}
-                onToggleTheme={toggleTheme}
-                user={activeUser}
-                onUpdateUser={handleUpdateUser}
-                onLogout={handleLogout}
-                onOpenPrivacyPolicy={openPrivacyPolicy}
-              />
-            )}
-          </>
+          <DashboardScreen
+            key={activeUser?.id || 'guest'}
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            user={activeUser}
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            onUpdateUser={handleUpdateUser}
+            onLogout={handleLogout}
+            onOpenCloudAuth={handleOpenCloudAuth}
+            onOpenPrivacyPolicy={openPrivacyPolicy}
+          />
         )}
       </main>
+
+      <CloudAuthModal
+        isOpen={isCloudAuthOpen}
+        initialMode={cloudAuthInitialMode}
+        guestProfile={activeUser?.id ? null : activeUser}
+        onClose={() => setIsCloudAuthOpen(false)}
+        onAuthSuccess={handleCloudAuthSuccess}
+      />
     </div>
   );
 }
