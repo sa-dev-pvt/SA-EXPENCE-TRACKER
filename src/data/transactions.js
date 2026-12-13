@@ -320,6 +320,34 @@ export function resolveTransactionSlot(
   return 'primary';
 }
 
+const DEFAULT_TRANSFER_TITLES = new Set([
+  'ATM Withdrawal / Cash',
+  'Cash Deposit to Bank',
+  'Pocket Transfer',
+  'Bank -> Wallet',
+  'Wallet -> Bank',
+  'Transfer',
+]);
+
+export function resolveTransactionNote(tx, categoryName = '') {
+  if (!tx) return '';
+  const title = typeof tx.title === 'string' ? tx.title.trim() : '';
+  const note = typeof tx.note === 'string' ? tx.note.trim() : '';
+
+  if (tx.type === 'transfer') {
+    return title && !DEFAULT_TRANSFER_TITLES.has(title) ? title : '';
+  }
+
+  const cat = typeof categoryName === 'string' ? categoryName.trim() : '';
+  if (!title || title === cat || title === 'Transaction') {
+    return note && note !== cat ? note : '';
+  }
+  if (!note || note === cat) {
+    return title !== cat ? title : '';
+  }
+  return `${title} - ${note}`;
+}
+
 export function resolveTransactionPocket(tx, bankAccounts = null) {
   if (tx?.pocket === 'wallet') {
     return 'wallet';

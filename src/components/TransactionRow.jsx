@@ -6,7 +6,10 @@ import {
 import { resolveCategoryMeta } from '../data/categories';
 import { formatCurrencyValue } from '../data/currencies';
 import { isOfflineTempId } from '../data/offlineStore';
-import { resolveTransactionPocket } from '../data/transactions';
+import {
+  resolveTransactionNote,
+  resolveTransactionPocket,
+} from '../data/transactions';
 import { formatDisplayDate } from '../utils/dateUtils';
 
 const MODE_BADGE_STYLES = {
@@ -25,7 +28,7 @@ export default function TransactionRow({
   onSelect,
   compact = false,
 }) {
-  const { type, category, title, note, paymentMode, amount, currency, date } =
+  const { type, category, paymentMode, amount, currency, date } =
     transaction;
   const isIncome = type === 'income';
   const isTransfer = type === 'transfer';
@@ -42,9 +45,12 @@ export default function TransactionRow({
     MODE_BADGE_STYLES[paymentMode] ||
     'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
 
-  const subtitle = note
-    ? `${note} • ${formatDisplayDate(date)}`
-    : formatDisplayDate(date);
+  const displayTitle = isTransfer ? 'Transfer' : categoryMeta.name;
+  const displayNote = resolveTransactionNote(transaction, categoryMeta.name);
+  const formattedDate = formatDisplayDate(date);
+  const subtitle = displayNote
+    ? `${displayNote} • ${formattedDate}`
+    : formattedDate;
 
   return (
     <button
@@ -72,7 +78,7 @@ export default function TransactionRow({
               compact ? 'text-[13px] md:text-sm' : 'text-sm'
             }`}
           >
-            {title}
+            {displayTitle}
           </p>
 
           {!isTransfer ? (

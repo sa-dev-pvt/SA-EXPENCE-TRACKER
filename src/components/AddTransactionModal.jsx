@@ -14,6 +14,7 @@ import {
 } from '../data/categories';
 import { getCurrencyDecimals } from '../data/currencies';
 import {
+  resolveTransactionNote,
   resolveTransactionPocket,
   resolveTransactionSlot,
 } from '../data/transactions';
@@ -29,10 +30,7 @@ function getInitialNote(transaction, customCategories) {
     transaction.type,
     customCategories
   );
-  if (transaction.note && transaction.note !== meta.name) {
-    return `${transaction.title} - ${transaction.note}`;
-  }
-  return transaction.title === meta.name ? '' : transaction.title;
+  return resolveTransactionNote(transaction, meta.name);
 }
 
 function TransactionSheetContent({
@@ -185,8 +183,8 @@ function TransactionSheetContent({
       id: editingTransaction?.id || null,
       type,
       category: selectedCategory.id,
-      title: trimmedNote || selectedCategory.name,
-      note: trimmedNote ? selectedCategory.name : '',
+      title: selectedCategory.name,
+      note: trimmedNote,
       paymentMode,
       pocket: effectivePocket,
       slot: isSingleMode ? 'primary' : currencySlot,
