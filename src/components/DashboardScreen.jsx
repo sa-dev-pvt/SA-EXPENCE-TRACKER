@@ -46,6 +46,7 @@ import {
 import {
   computePocketMetrics,
   createUuid,
+  getSlotBankUsage,
   loadStoredTransactions,
   resolveTransactionSlot,
   saveTransactions,
@@ -1133,6 +1134,18 @@ export default function DashboardScreen({
           ? `${activeEditSlot === 'secondary' ? 'Secondary' : 'Primary'} (${activeEditCurrency})`
           : activeEditCurrency;
 
+        const activeEditBanks = getBanksForSlot(
+          profile.slotBanks,
+          activeEditSlot
+        );
+        const activeEditUsage = getSlotBankUsage(
+          transactions,
+          activeEditSlot,
+          profile.primaryCurrency,
+          profile.secondaryCurrency,
+          activeEditBanks
+        );
+
         return (
           <BankAccountsModal
             isOpen={Boolean(bankEditorSlot)}
@@ -1141,7 +1154,8 @@ export default function DashboardScreen({
             onToggleTheme={onToggleTheme}
             slotLabel={activeEditLabel}
             currencyCode={activeEditCurrency}
-            bankAccounts={getBanksForSlot(profile.slotBanks, activeEditSlot)}
+            bankAccounts={activeEditBanks}
+            slotUsage={activeEditUsage}
             onSave={(nextBanks) =>
               handleUpdateSlotBanks(activeEditSlot, nextBanks)
             }

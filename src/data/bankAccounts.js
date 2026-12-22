@@ -4,6 +4,7 @@ export const DEFAULT_BANK_ACCOUNTS = {
     details: '',
   },
   bank2: null,
+  bank3: null,
 };
 
 export const DEFAULT_SLOT_BANKS = {
@@ -11,35 +12,33 @@ export const DEFAULT_SLOT_BANKS = {
   secondary: DEFAULT_BANK_ACCOUNTS,
 };
 
+function normalizeOptionalBank(rawBank, fallbackName) {
+  if (!rawBank || typeof rawBank !== 'object' || Array.isArray(rawBank)) {
+    return null;
+  }
+  const name =
+    typeof rawBank.name === 'string' && rawBank.name.trim()
+      ? rawBank.name.trim()
+      : fallbackName;
+  const details =
+    typeof rawBank.details === 'string' ? rawBank.details.trim() : '';
+  return { name, details };
+}
+
 export function normalizeBankAccounts(raw) {
   const b1 = raw?.bank1;
-  const b2 = raw?.bank2;
-
   const bank1Name =
     typeof b1?.name === 'string' && b1.name.trim() ? b1.name.trim() : 'Bank';
   const bank1Details =
     typeof b1?.details === 'string' ? b1.details.trim() : '';
-
-  let bank2 = null;
-  if (b2 && typeof b2 === 'object' && !Array.isArray(b2)) {
-    const bank2Name =
-      typeof b2.name === 'string' && b2.name.trim()
-        ? b2.name.trim()
-        : 'Bank 2';
-    const bank2Details =
-      typeof b2.details === 'string' ? b2.details.trim() : '';
-    bank2 = {
-      name: bank2Name,
-      details: bank2Details,
-    };
-  }
 
   return {
     bank1: {
       name: bank1Name,
       details: bank1Details,
     },
-    bank2,
+    bank2: normalizeOptionalBank(raw?.bank2, 'Bank 2'),
+    bank3: normalizeOptionalBank(raw?.bank3, 'Bank 3'),
   };
 }
 
@@ -47,6 +46,7 @@ export function hasCustomBankSettings(banks) {
   if (!banks) return false;
   return Boolean(
     banks.bank2 ||
+      banks.bank3 ||
       (banks.bank1?.name && banks.bank1.name !== 'Bank') ||
       banks.bank1?.details
   );
@@ -122,6 +122,15 @@ export function getPocketOptionsForBanks(bankAccounts) {
     });
   }
 
+  if (banks.bank3) {
+    options.push({
+      id: 'bank3',
+      label: banks.bank3.name,
+      details: banks.bank3.details,
+      kind: 'bank',
+    });
+  }
+
   options.push({
     id: 'wallet',
     label: 'Wallet (By Hand)',
@@ -136,6 +145,7 @@ export function resolveEffectivePocket(pocket, bankAccounts) {
   if (pocket === 'wallet') return 'wallet';
   const banks = normalizeBankAccounts(bankAccounts);
   if (pocket === 'bank2' && banks.bank2) return 'bank2';
+  if (pocket === 'bank3' && banks.bank3) return 'bank3';
   return 'bank';
 }
 
@@ -155,11 +165,15 @@ export function getPocketNameById(
 
   const banks = normalizeBankAccounts(bankAccounts);
   const account =
-    pocketId === 'bank2' && banks.bank2 ? banks.bank2 : banks.bank1;
+    pocketId === 'bank3' && banks.bank3
+      ? banks.bank3
+      : pocketId === 'bank2' && banks.bank2
+        ? banks.bank2
+        : banks.bank1;
   return includeDetails ? formatBankAccountHeading(account) : account.name;
 }
 
-const VALID_TRANSFER_POCKETS = new Set(['bank', 'bank2', 'wallet']);
+const VALID_TRANSFER_POCKETS = new Set(['bank', 'bank2', 'bank3', 'wallet']);
 
 export function parseTransferPockets(tx, bankAccounts = null) {
   const cat = String(tx?.category || '');
@@ -180,6 +194,9 @@ export function parseTransferPockets(tx, bankAccounts = null) {
     } else if (tx?.pocket === 'bank2') {
       fromPocket = 'bank';
       toPocket = 'bank2';
+    } else if (tx?.pocket === 'bank3') {
+      fromPocket = 'bank';
+      toPocket = 'bank3';
     } else {
       fromPocket = 'wallet';
       toPocket = 'bank';

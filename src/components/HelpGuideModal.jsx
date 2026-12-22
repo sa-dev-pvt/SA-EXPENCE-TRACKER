@@ -15,7 +15,7 @@ const GUIDE_SECTIONS = [
     title: 'Bank Accounts & Wallet (By Hand)',
     icon: Landmark,
     description:
-      'Customize up to 2 bank accounts (name & details) alongside Wallet (By Hand) for each currency in Settings or from your wallet cards. Use Transfer to move money between your bank accounts and cash wallet without inflating your Income or Expense totals.',
+      'Customize up to 3 bank accounts (name & details) alongside Wallet (By Hand) for each currency in Settings or from your wallet cards. Use Transfer to move money between any bank accounts and your cash wallet without inflating Income or Expense totals.',
   },
   {
     id: 'currency-modes',

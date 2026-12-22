@@ -49,46 +49,62 @@ export default function HistoryTab({
   const [monthFilter, setMonthFilter] = useState('all');
 
   const pocketFilters = useMemo(() => {
-    if (isSingleMode || currencySlot === 'primary') {
+    const buildSingleSlotFilters = (banks) => {
       const items = [
         { key: 'all', label: 'All Pockets' },
-        { key: 'bank', label: primaryBanks.bank1.name },
+        { key: 'bank', label: banks.bank1.name },
       ];
-      if (primaryBanks.bank2) {
-        items.push({ key: 'bank2', label: primaryBanks.bank2.name });
-      }
+      if (banks.bank2) items.push({ key: 'bank2', label: banks.bank2.name });
+      if (banks.bank3) items.push({ key: 'bank3', label: banks.bank3.name });
       items.push({ key: 'wallet', label: 'Wallet' });
       return items;
+    };
+
+    if (isSingleMode || currencySlot === 'primary') {
+      return buildSingleSlotFilters(primaryBanks);
     }
 
     if (currencySlot === 'secondary') {
-      const items = [
-        { key: 'all', label: 'All Pockets' },
-        { key: 'bank', label: secondaryBanks.bank1.name },
-      ];
-      if (secondaryBanks.bank2) {
-        items.push({ key: 'bank2', label: secondaryBanks.bank2.name });
-      }
-      items.push({ key: 'wallet', label: 'Wallet' });
-      return items;
+      return buildSingleSlotFilters(secondaryBanks);
     }
 
-    const bank1Label =
-      primaryBanks.bank1.name === secondaryBanks.bank1.name
-        ? primaryBanks.bank1.name
-        : 'Bank 1';
+    const resolveCombinedBankLabel = (bankA, bankB, fallback) => {
+      if (bankA && bankB) {
+        return bankA.name === bankB.name ? bankA.name : fallback;
+      }
+      return (bankA || bankB).name;
+    };
+
     const items = [
       { key: 'all', label: 'All Pockets' },
-      { key: 'bank', label: bank1Label },
+      {
+        key: 'bank',
+        label: resolveCombinedBankLabel(
+          primaryBanks.bank1,
+          secondaryBanks.bank1,
+          'Bank 1'
+        ),
+      },
     ];
     if (primaryBanks.bank2 || secondaryBanks.bank2) {
-      const bank2Label =
-        primaryBanks.bank2 && secondaryBanks.bank2
-          ? primaryBanks.bank2.name === secondaryBanks.bank2.name
-            ? primaryBanks.bank2.name
-            : 'Bank 2'
-          : (primaryBanks.bank2 || secondaryBanks.bank2).name;
-      items.push({ key: 'bank2', label: bank2Label });
+      items.push({
+        key: 'bank2',
+        label: resolveCombinedBankLabel(
+          primaryBanks.bank2,
+          secondaryBanks.bank2,
+          'Bank 2'
+        ),
+      });
+    }
+    if (primaryBanks.bank3 || secondaryBanks.bank3) {
+      items.push({
+        key: 'bank3',
+        label: resolveCombinedBankLabel(
+          primaryBanks.bank3,
+          secondaryBanks.bank3,
+          'Bank 3'
+        ),
+      });
     }
     items.push({ key: 'wallet', label: 'Wallet' });
     return items;

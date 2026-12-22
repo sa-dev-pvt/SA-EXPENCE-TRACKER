@@ -16,6 +16,7 @@ import {
 } from '../data/currencies';
 import {
   computePocketMetrics,
+  resolveTransactionNote,
   resolveTransactionPocket,
   resolveTransactionSlot,
 } from '../data/transactions';
@@ -160,10 +161,13 @@ function buildCurrencySectionData({
     bankExpense,
     bank2Income,
     bank2Expense,
+    bank3Income,
+    bank3Expense,
     walletIncome,
     walletExpense,
     bankBalance,
     bank2Balance,
+    bank3Balance,
     walletBalance,
     totalBalance: netBalance,
   } = computePocketMetrics(rows, bankAccounts);
@@ -203,10 +207,13 @@ function buildCurrencySectionData({
     bankExpense,
     bank2Income,
     bank2Expense,
+    bank3Income,
+    bank3Expense,
     walletIncome,
     walletExpense,
     bankBalance,
     bank2Balance,
+    bank3Balance,
     walletBalance,
     netBalance,
     categoryBreakdown,
@@ -289,6 +296,16 @@ function getPocketBreakdownEntries(section) {
     });
   }
 
+  if (banks.bank3) {
+    entries.push({
+      label: formatBankAccountHeading(banks.bank3),
+      income: section.bank3Income,
+      expense: section.bank3Expense,
+      balance: section.bank3Balance,
+      isTotal: false,
+    });
+  }
+
   entries.push(
     {
       label: 'Wallet (By Hand)',
@@ -298,9 +315,10 @@ function getPocketBreakdownEntries(section) {
       isTotal: false,
     },
     {
-      label: banks.bank2
-        ? 'Combined Total (Banks + Wallet)'
-        : 'Combined Total (Bank + Wallet)',
+      label:
+        banks.bank2 || banks.bank3
+          ? 'Combined Total (Banks + Wallet)'
+          : 'Combined Total (Bank + Wallet)',
       income: section.totalIncome,
       expense: section.totalExpense,
       balance: section.netBalance,
@@ -344,9 +362,12 @@ function buildExportFilename(user, currencyFilter, ext) {
 
 function formatTransactionNote(tx, customCategories) {
   const cat = resolveCategoryMeta(tx.category, tx.type, customCategories);
-  return tx.note && tx.note !== cat.name
-    ? `${tx.title} (${tx.note})`
-    : tx.title;
+  const note = resolveTransactionNote(tx, cat.name);
+  if (tx.type === 'transfer') {
+    const fallbackNote = tx.note || cat.name;
+    return note ? `${note} (${fallbackNote})` : fallbackNote;
+  }
+  return note || cat.name;
 }
 
 export function exportTransactionsToExcel({

@@ -356,6 +356,10 @@ export function resolveTransactionPocket(tx, bankAccounts = null) {
     if (!bankAccounts) return 'bank2';
     return normalizeBankAccounts(bankAccounts).bank2 ? 'bank2' : 'bank';
   }
+  if (tx?.pocket === 'bank3') {
+    if (!bankAccounts) return 'bank3';
+    return normalizeBankAccounts(bankAccounts).bank3 ? 'bank3' : 'bank';
+  }
   if (tx?.pocket === 'bank') {
     return 'bank';
   }
@@ -368,6 +372,7 @@ export function resolveTransactionPocket(tx, bankAccounts = null) {
 export function computePocketMetrics(items, bankAccounts = null) {
   const banks = normalizeBankAccounts(bankAccounts);
   const useBank2 = Boolean(banks.bank2);
+  const useBank3 = Boolean(banks.bank3);
 
   let totalIncome = 0;
   let totalExpense = 0;
@@ -375,10 +380,13 @@ export function computePocketMetrics(items, bankAccounts = null) {
   let bankExpense = 0;
   let bank2Income = 0;
   let bank2Expense = 0;
+  let bank3Income = 0;
+  let bank3Expense = 0;
   let walletIncome = 0;
   let walletExpense = 0;
   let bankBalance = 0;
   let bank2Balance = 0;
+  let bank3Balance = 0;
   let walletBalance = 0;
 
   for (const tx of items) {
@@ -386,9 +394,11 @@ export function computePocketMetrics(items, bankAccounts = null) {
     const pocket =
       rawPocket === 'bank2' && useBank2
         ? 'bank2'
-        : rawPocket === 'wallet'
-          ? 'wallet'
-          : 'bank';
+        : rawPocket === 'bank3' && useBank3
+          ? 'bank3'
+          : rawPocket === 'wallet'
+            ? 'wallet'
+            : 'bank';
     const amount = Number(tx.amount) || 0;
 
     if (tx.type === 'income') {
@@ -399,6 +409,9 @@ export function computePocketMetrics(items, bankAccounts = null) {
       } else if (pocket === 'bank2') {
         bank2Income += amount;
         bank2Balance += amount;
+      } else if (pocket === 'bank3') {
+        bank3Income += amount;
+        bank3Balance += amount;
       } else {
         bankIncome += amount;
         bankBalance += amount;
@@ -411,6 +424,9 @@ export function computePocketMetrics(items, bankAccounts = null) {
       } else if (pocket === 'bank2') {
         bank2Expense += amount;
         bank2Balance -= amount;
+      } else if (pocket === 'bank3') {
+        bank3Expense += amount;
+        bank3Balance -= amount;
       } else {
         bankExpense += amount;
         bankBalance -= amount;
@@ -422,10 +438,12 @@ export function computePocketMetrics(items, bankAccounts = null) {
 
       if (fromId === 'wallet') walletBalance -= amount;
       else if (fromId === 'bank2' && useBank2) bank2Balance -= amount;
+      else if (fromId === 'bank3' && useBank3) bank3Balance -= amount;
       else bankBalance -= amount;
 
       if (toId === 'wallet') walletBalance += amount;
       else if (toId === 'bank2' && useBank2) bank2Balance += amount;
+      else if (toId === 'bank3' && useBank3) bank3Balance += amount;
       else bankBalance += amount;
     }
   }
@@ -437,17 +455,54 @@ export function computePocketMetrics(items, bankAccounts = null) {
     bankExpense,
     bank2Income,
     bank2Expense,
+    bank3Income,
+    bank3Expense,
     walletIncome,
     walletExpense,
     bankBalance,
     bank2Balance,
+    bank3Balance,
     walletBalance,
     pocketBalances: {
       bank: bankBalance,
       bank2: bank2Balance,
+      bank3: bank3Balance,
       wallet: walletBalance,
     },
-    totalBalance: bankBalance + bank2Balance + walletBalance,
+    totalBalance: bankBalance + bank2Balance + bank3Balance + walletBalance,
+  };
+}
+
+export function getSlotBankUsage(
+  transactions,
+  slotKey,
+  primaryCurrency,
+  secondaryCurrency,
+  bankAccounts
+) {
+  const banks = normalizeBankAccounts(bankAccounts);
+  const slotTxs = (transactions || []).filter(
+    (tx) =>
+      resolveTransactionSlot(tx, primaryCurrency, secondaryCurrency) === slotKey
+  );
+  const metrics = computePocketMetrics(slotTxs, banks);
+  const counts = { bank2: 0, bank3: 0 };
+
+  for (const tx of slotTxs) {
+    if (tx.type === 'transfer') {
+      const { fromPocket, toPocket } = parseTransferPockets(tx, banks);
+      if (fromPocket === 'bank2' || toPocket === 'bank2') counts.bank2 += 1;
+      if (fromPocket === 'bank3' || toPocket === 'bank3') counts.bank3 += 1;
+    } else {
+      const pocket = resolveTransactionPocket(tx, banks);
+      if (pocket === 'bank2') counts.bank2 += 1;
+      else if (pocket === 'bank3') counts.bank3 += 1;
+    }
+  }
+
+  return {
+    bank2: { count: counts.bank2, balance: metrics.bank2Balance },
+    bank3: { count: counts.bank3, balance: metrics.bank3Balance },
   };
 }
 
@@ -463,7 +518,10 @@ function sanitizeTransaction(tx, index) {
   const validType =
     tx.type === 'income' || tx.type === 'transfer' ? tx.type : 'expense';
   const validPocket =
-    tx.pocket === 'wallet' || tx.pocket === 'bank' || tx.pocket === 'bank2'
+    tx.pocket === 'wallet' ||
+    tx.pocket === 'bank' ||
+    tx.pocket === 'bank2' ||
+    tx.pocket === 'bank3'
       ? tx.pocket
       : tx.paymentMode === 'Cash'
         ? 'wallet'

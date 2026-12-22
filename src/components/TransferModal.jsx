@@ -34,7 +34,8 @@ function TransferSheetContent({
 }) {
   const isEditing = Boolean(editingTransfer);
   const pocketOptions = getPocketOptionsForBanks(bankAccounts);
-  const hasTwoBanks = pocketOptions.length === 3;
+  const hasMultipleBanks = pocketOptions.length >= 3;
+  const hasThreeBanks = pocketOptions.length === 4;
 
   const initialPair = editingTransfer
     ? parseTransferPockets(editingTransfer, bankAccounts)
@@ -81,6 +82,7 @@ function TransferSheetContent({
   const resolvedBalances = {
     bank: pocketBalances?.bank ?? bankBalance ?? 0,
     bank2: pocketBalances?.bank2 ?? 0,
+    bank3: pocketBalances?.bank3 ?? 0,
     wallet: pocketBalances?.wallet ?? walletBalance ?? 0,
   };
 
@@ -158,7 +160,7 @@ function TransferSheetContent({
   const bank1Name = getPocketNameById('bank', bankAccounts);
   const modalHeaderTitle = isEditing
     ? 'Edit Pocket Transfer'
-    : hasTwoBanks
+    : hasMultipleBanks
       ? 'Banks <-> Wallet Transfer'
       : `${bank1Name} <-> Wallet`;
 
@@ -198,7 +200,7 @@ function TransferSheetContent({
           <div className="grid grid-cols-2 gap-2.5">
             {pocketOptions.map((opt) => {
               const bal = resolvedBalances[opt.id] ?? 0;
-              const spanFull = hasTwoBanks && opt.id === 'wallet';
+              const spanFull = pocketOptions.length === 3 && opt.id === 'wallet';
               return (
                 <div
                   key={opt.id}
@@ -220,7 +222,7 @@ function TransferSheetContent({
                     )}
                     <span className="truncate">
                       {opt.label}
-                      {!hasTwoBanks && opt.id === 'bank' ? ` (${slotLabel})` : ''}
+                      {!hasMultipleBanks && opt.id === 'bank' ? ` (${slotLabel})` : ''}
                     </span>
                   </div>
                   <p
@@ -237,7 +239,7 @@ function TransferSheetContent({
           </div>
 
           {/* Direction Selector */}
-          {hasTwoBanks ? (
+          {hasMultipleBanks ? (
             <div className="space-y-2.5">
               <div>
                 <div className="mb-1.5 flex items-center justify-between">
@@ -253,7 +255,11 @@ function TransferSheetContent({
                     <span>Swap</span>
                   </button>
                 </div>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div
+                  className={`grid gap-1.5 ${
+                    hasThreeBanks ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+                  }`}
+                >
                   {pocketOptions.map((opt) => {
                     const selected = fromPocket === opt.id;
                     return (
@@ -280,7 +286,11 @@ function TransferSheetContent({
                 <span className="mb-1.5 block text-xs font-semibold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                   To Pocket
                 </span>
-                <div className="grid grid-cols-3 gap-1.5">
+                <div
+                  className={`grid gap-1.5 ${
+                    hasThreeBanks ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'
+                  }`}
+                >
                   {pocketOptions.map((opt) => {
                     const selected = toPocket === opt.id;
                     return (

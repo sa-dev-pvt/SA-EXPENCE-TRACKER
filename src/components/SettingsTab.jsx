@@ -24,6 +24,7 @@ import {
   POPULAR_CURRENCIES,
   formatCurrencyOption,
 } from '../data/currencies';
+import { getSlotBankUsage } from '../data/transactions';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { formatMonthLabel } from '../utils/dateUtils';
 import BankAccountsEditor from './BankAccountsEditor';
@@ -91,6 +92,13 @@ export default function SettingsTab({
       ? user.secondaryCurrency
       : user.primaryCurrency;
   const activeSlotBanks = getBanksForSlot(user.slotBanks, activeBankSlot);
+  const activeSlotUsage = getSlotBankUsage(
+    transactions,
+    activeBankSlot,
+    user.primaryCurrency,
+    user.secondaryCurrency,
+    activeSlotBanks
+  );
   const hasSameDualCurrencies =
     !isSingleMode && user.primaryCurrency === user.secondaryCurrency;
   const distinctTxCurrencies = Array.from(
@@ -415,7 +423,7 @@ export default function SettingsTab({
         </div>
       </div>
 
-      {/* Customizable Bank Accounts (Up to 2 per active currency slot) */}
+      {/* Customizable Bank Accounts (Up to 3 per active currency slot) */}
       <section
         aria-label="Bank Accounts"
         className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-800/40"
@@ -429,7 +437,7 @@ export default function SettingsTab({
             <span>Bank Accounts</span>
           </h3>
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-            Configure up to 2 bank accounts per currency alongside Wallet (By Hand)
+            Configure up to 3 bank accounts per currency alongside Wallet (By Hand)
           </p>
         </div>
 
@@ -477,6 +485,7 @@ export default function SettingsTab({
           bankAccounts={activeSlotBanks}
           currencyCode={activeBankCurrency}
           idPrefix={`settings-${activeBankSlot}`}
+          slotUsage={activeSlotUsage}
           onSave={handleSaveSlotBanks}
         />
       </section>

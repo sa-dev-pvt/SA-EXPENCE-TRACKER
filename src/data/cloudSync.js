@@ -42,19 +42,20 @@ function isMissingColumnError(error) {
   );
 }
 
+function isValidPocketId(val) {
+  return val === 'wallet' || val === 'bank' || val === 'bank2' || val === 'bank3';
+}
+
 function mapDbTransactionToApp(row, fallbackMeta = null) {
   const validType =
     row.type === 'income' || row.type === 'transfer' ? row.type : 'expense';
-  const validPocket =
-    row.pocket === 'wallet' || row.pocket === 'bank' || row.pocket === 'bank2'
-      ? row.pocket
-      : fallbackMeta?.pocket === 'wallet' ||
-          fallbackMeta?.pocket === 'bank' ||
-          fallbackMeta?.pocket === 'bank2'
-        ? fallbackMeta.pocket
-        : row.payment_mode === 'Cash'
-          ? 'wallet'
-          : undefined;
+  const validPocket = isValidPocketId(row.pocket)
+    ? row.pocket
+    : isValidPocketId(fallbackMeta?.pocket)
+      ? fallbackMeta.pocket
+      : row.payment_mode === 'Cash'
+        ? 'wallet'
+        : undefined;
   const validSlot =
     row.slot === 'primary' || row.slot === 'secondary'
       ? row.slot
@@ -93,7 +94,9 @@ function mapAppTransactionToDb(tx, userId, includeExtendedCols = true) {
 
   if (includeExtendedCols) {
     base.pocket =
-      tx.pocket === 'wallet' || tx.pocket === 'bank2' ? tx.pocket : 'bank';
+      tx.pocket === 'wallet' || tx.pocket === 'bank2' || tx.pocket === 'bank3'
+        ? tx.pocket
+        : 'bank';
     base.slot = tx.slot === 'secondary' ? 'secondary' : 'primary';
   }
 
@@ -347,7 +350,7 @@ export const GUEST_CUSTOMIZED_STORAGE_KEY = 'sa_expence_guest_customized';
 
 function getTxFingerprint(tx) {
   const pocket =
-    tx?.pocket === 'wallet' || tx?.pocket === 'bank2'
+    tx?.pocket === 'wallet' || tx?.pocket === 'bank2' || tx?.pocket === 'bank3'
       ? tx.pocket
       : tx?.paymentMode === 'Cash'
         ? 'wallet'

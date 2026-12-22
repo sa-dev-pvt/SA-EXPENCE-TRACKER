@@ -11,6 +11,7 @@ export default function BankAccountsModal({
   slotLabel,
   currencyCode,
   bankAccounts,
+  slotUsage,
   onSave,
 }) {
   useEffect(() => {
@@ -58,7 +59,7 @@ export default function BankAccountsModal({
 
         <div className="box-border min-w-0 w-full max-w-full flex-1 overflow-x-hidden overflow-y-auto px-4 pt-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-5">
           <p className="mb-3 text-xs text-slate-500 dark:text-slate-400">
-            Customize up to 2 bank accounts for {slotLabel} alongside Wallet
+            Customize up to 3 bank accounts for {slotLabel} alongside Wallet
             (By Hand).
           </p>
 
@@ -67,6 +68,7 @@ export default function BankAccountsModal({
             bankAccounts={bankAccounts}
             currencyCode={currencyCode}
             idPrefix={`modal-${currencyCode}`}
+            slotUsage={slotUsage}
             compact
             onSave={(nextBanks) => {
               onSave(nextBanks);
